@@ -4,11 +4,11 @@
 // Strategy:
 //   pages, index.html, .js, .css, .json -> network first (always the newest code when online),
 //                                          cache only when offline, so new HTML never runs with old JS
-//   images and Google Fonts             -> cache first (they rarely change)
+//   images, font files, Google Fonts    -> cache first (they rarely change)
 //   /api/*                              -> never cached
 // Bump VERSION whenever app files change so phones drop the old cache.
 
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = `veloce-${VERSION}`;
 const FONT_CACHE = 'veloce-fonts';
 
@@ -25,10 +25,20 @@ const APP_SHELL = [
   './img/intro-bg.jpg',
   './img/icon-192.png',
   './img/icon-512.png',
+  // Anek fonts (all scripts), so text looks the same offline
+  './fonts/anek-bangla-bengali-standard-normal.woff2',
+  './fonts/anek-devanagari-devanagari-standard-normal.woff2',
+  './fonts/anek-gujarati-gujarati-standard-normal.woff2',
+  './fonts/anek-gurmukhi-gurmukhi-standard-normal.woff2',
+  './fonts/anek-kannada-kannada-standard-normal.woff2',
+  './fonts/anek-latin-latin-standard-normal.woff2',
+  './fonts/anek-malayalam-malayalam-standard-normal.woff2',
+  './fonts/anek-tamil-tamil-standard-normal.woff2',
+  './fonts/anek-telugu-telugu-standard-normal.woff2',
 ];
 
 const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
-const IMAGE_EXT = /\.(png|jpe?g|gif|svg|webp|avif|ico)$/i;
+const IMAGE_EXT = /\.(png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf)$/i; // images and font files: cache first
 const scopeUrl = (path) => new URL(path, self.registration.scope).href;
 
 self.addEventListener('install', (event) => {
