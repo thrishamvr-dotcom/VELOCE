@@ -3,10 +3,38 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as storage from '../public/js/storage.js';
 
-const { addEntry, getToday, getSettings, saveSettings } = storage;
+const { addEntry, getToday, getRange, getSettings, saveSettings } = storage;
 
-test('exports exactly the four storage functions', () => {
-  assert.deepEqual(Object.keys(storage).sort(), ['addEntry', 'getSettings', 'getToday', 'saveSettings']);
+test('exports exactly the storage functions', () => {
+  assert.deepEqual(Object.keys(storage).sort(), ['addEntry', 'getRange', 'getSettings', 'getToday', 'saveSettings']);
+});
+
+test('getRange returns entries from the last N local days, sorted by time', async () => {
+  // Fixed dates far from "today" so other tests' entries don't interfere.
+  const at = (d, h) => new Date(2030, 0, d, h).toISOString(); // Jan d 2030, h:00 local
+  await addEntry({ type: 'earning', amount: 15, platform: 'Swiggy', ts: at(15, 18) });
+  await addEntry({ type: 'expense', amount: 9, category: 'food', ts: at(9, 13) }); // 7th day back
+  await addEntry({ type: 'earning', amount: 14, platform: 'Zomato', ts: at(14, 9) });
+  await addEntry({ type: 'earning', amount: 8, platform: 'Rapido', ts: at(8, 10) }); // 8th day back
+  await addEntry({ type: 'earning', amount: 1515, platform: 'Swiggy', ts: at(15, 7) }); // earlier the same day
+  await addEntry({ type: 'earning', amount: 16, platform: 'Swiggy', ts: at(16, 7) }); // the next day: excluded
+
+  const now = new Date(2030, 0, 15, 21);
+  assert.deepEqual((await getRange(1, now)).map((e) => e.amount), [1515, 15]);
+  assert.deepEqual((await getRange(7, now)).map((e) => e.amount), [9, 14, 1515, 15]);
+  assert.deepEqual((await getRange(8, now)).map((e) => e.amount), [8, 9, 14, 1515, 15]);
+  assert.deepEqual((await getRange(2.9, now)).map((e) => e.amount), [14, 1515, 15]); // whole days only
+  assert.equal((await getRange(7)).every((e) => e.ts >= new Date(Date.now() - 8 * 864e5).toISOString()), true);
+});
+
+test('getRange crosses a month boundary', async () => {
+  await addEntry({ type: 'earning', amount: 301, platform: 'Ola', ts: new Date(2030, 2, 30, 12).toISOString() }); // 30 Mar
+  await addEntry({ type: 'earning', amount: 402, platform: 'Ola', ts: new Date(2030, 3, 2, 12).toISOString() }); // 2 Apr
+  assert.deepEqual((await getRange(5, new Date(2030, 3, 3))).map((e) => e.amount), [301, 402]);
+});
+
+test('getRange rejects bad input', async () => {
+  for (const bad of [0, -3, 'abc', NaN, undefined]) await assert.rejects(getRange(bad), TypeError, String(bad));
 });
 
 test('settings start empty, then save and merge', async () => {

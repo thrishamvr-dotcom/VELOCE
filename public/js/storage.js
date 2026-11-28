@@ -2,6 +2,7 @@
 //
 //   addEntry(entry)      -> Promise<savedEntry>   entry: { type, amount, platform?, category?, text?, ts? }
 //   getToday()           -> Promise<{ trips, earnings, expenses, net, entries }>
+//   getRange(days)       -> Promise<entry[]>       entries from the last `days` days (today included), oldest first
 //   getSettings()        -> Promise<object>        ({} until saveSettings is called)
 //   saveSettings(obj)    -> Promise<object>        merges obj into the saved settings
 
@@ -112,6 +113,16 @@ export async function getToday(now = new Date()) {
     net: round2(earnings - expenses),
     entries,
   };
+}
+
+// All entries from the last `days` local days, today included (getRange(1) = today, getRange(7) = this week).
+export async function getRange(days, now = new Date()) {
+  const n = Math.floor(Number(days));
+  if (!Number.isFinite(n) || n < 1) throw new TypeError('getRange needs a number of days, 1 or more');
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (n - 1)); // local midnight, DST-safe
+  const range = IDBKeyRange.bound(localDay(from), localDay(now)); // 'YYYY-MM-DD' strings sort by date
+  const entries = (await withStore(ENTRIES, 'readonly', (store) => store.index('day').getAll(range))) || [];
+  return entries.sort((a, b) => a.ts.localeCompare(b.ts));
 }
 
 export async function getSettings() {
