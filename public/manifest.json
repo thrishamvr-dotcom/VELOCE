@@ -1,0 +1,16 @@
+{
+  "name": "Veloce",
+  "short_name": "Veloce",
+  "description": "Log your earnings by voice while you ride. बोलो · कमाओ · सुरक्षित चलो",
+  "lang": "hi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#05070B",
+  "background_color": "#05070B",
+  "icons": [
+    { "src": "./img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
