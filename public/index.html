@@ -1,12 +1,227 @@
 <!doctype html>
-<html lang="en">
+<html lang="hi">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05070B">
+  <meta name="description" content="Veloce: log your earnings by voice while you ride.">
   <title>Veloce</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./img/icon-192.png">
+  <link rel="apple-touch-icon" href="./img/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/app.css">
 </head>
-<body style="background:#0B1633;color:#fff;font-family:system-ui;text-align:center;padding-top:30vh">
-  <h1>Veloce</h1>
-  <p>Coming soon / जल्द आ रहा है</p>
+<body>
+<div class="bg" aria-hidden="true"></div>
+
+<main class="app">
+
+  <!-- ============ SPLASH ============ -->
+  <section id="splash" class="screen active" aria-label="Veloce">
+    <div class="splash-center">
+      <div class="logo-wrap">
+        <img class="logo" src="./img/logo.svg" alt="Veloce logo" width="260" height="98">
+        <div class="sheen" aria-hidden="true"></div>
+      </div>
+      <div class="wordmark" aria-label="VELOCE">
+        <span style="--d:1.3s">V</span><span style="--d:1.4s">E</span><span style="--d:1.5s">L</span><span style="--d:1.6s">O</span><span style="--d:1.7s">C</span><span style="--d:1.8s">E</span>
+      </div>
+      <div class="tagline">
+        <div class="hi">बोलो · कमाओ · सुरक्षित चलो</div>
+        <div class="en">Speak. Earn. Ride safe.</div>
+      </div>
+    </div>
+    <div class="loader" aria-hidden="true"><div></div></div>
+  </section>
+
+  <!-- ============ SETUP ============ -->
+  <section id="setup" class="screen" aria-labelledby="setup-title">
+    <header class="top">
+      <img src="./img/logo.svg" alt="" class="logo-sm">
+      <span class="brand">VELOCE</span>
+    </header>
+    <div class="scroll">
+      <h1 id="setup-title" class="h1">शुरू करें <span class="sub">Let's set up</span></h1>
+
+      <div class="card">
+        <div class="label">भाषा · Language</div>
+        <div class="seg" role="group" aria-label="Language">
+          <button type="button" class="seg-btn on" data-lang="hi-IN">हिंदी</button>
+          <button type="button" class="seg-btn" data-lang="en-IN">English</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <label class="label" for="name">आपका नाम · Your name</label>
+        <input id="name" class="input" autocomplete="name" placeholder="e.g. Ravi">
+      </div>
+
+      <div class="card">
+        <div class="label">किस ऐप पर काम करते हैं? · Platforms</div>
+        <div class="chips" id="platforms">
+          <button type="button" class="chip" data-p="Swiggy">Swiggy</button>
+          <button type="button" class="chip" data-p="Zomato">Zomato</button>
+          <button type="button" class="chip" data-p="Blinkit">Blinkit</button>
+          <button type="button" class="chip" data-p="Zepto">Zepto</button>
+          <button type="button" class="chip" data-p="Rapido">Rapido</button>
+          <button type="button" class="chip" data-p="Uber">Uber</button>
+          <button type="button" class="chip" data-p="Ola">Ola</button>
+          <button type="button" class="chip" data-p="Porter">Porter</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label">इमरजेंसी संपर्क · Emergency contact</div>
+        <label class="mini" for="ec-name">नाम · Name</label>
+        <input id="ec-name" class="input" placeholder="e.g. Brother / Wife">
+        <label class="mini" for="ec-phone">फ़ोन · Phone</label>
+        <input id="ec-phone" class="input" type="tel" inputmode="tel" autocomplete="tel" placeholder="10-digit number">
+        <p class="note">SOS में आपकी लोकेशन इसी नंबर पर SMS होगी · SOS sends your location here by SMS.</p>
+      </div>
+
+      <div class="card">
+        <div class="label">अनुमति · Permissions</div>
+        <button type="button" id="perm-btn" class="btn ghost">माइक और लोकेशन चालू करें · Allow mic &amp; location</button>
+        <p class="note" id="perm-note">आवाज़ और SOS के लिए ज़रूरी · Needed for voice and SOS.</p>
+      </div>
+
+      <button type="button" id="setup-save" class="btn primary big">आगे बढ़ें · Continue</button>
+      <p class="note center">सब कुछ सिर्फ़ इस फ़ोन में सेव होता है · Everything stays on this phone.</p>
+    </div>
+  </section>
+
+  <!-- ============ HOME ============ -->
+  <section id="home" class="screen" aria-label="Home">
+    <header class="top">
+      <img src="./img/logo.svg" alt="" class="logo-sm">
+      <div class="hello"><span id="hello-name">नमस्ते</span></div>
+      <button type="button" id="lang-toggle" class="pill" aria-label="Change language">हिं</button>
+      <button type="button" id="sos-btn" class="pill sos" aria-label="SOS emergency">SOS</button>
+    </header>
+
+    <div class="scroll">
+      <div class="today card" id="today-card">
+        <div class="today-top">
+          <div>
+            <div class="label">आज हाथ में · Today in hand</div>
+            <div class="net" id="t-net">₹0</div>
+          </div>
+          <button type="button" id="receipt-btn" class="pill ghost">रसीद · Receipt</button>
+        </div>
+        <div class="stats">
+          <div><span class="k">कमाई · Earned</span><span class="v up" id="t-earn">₹0</span></div>
+          <div><span class="k">खर्च · Spent</span><span class="v down" id="t-spend">₹0</span></div>
+          <div><span class="k">ट्रिप · Trips</span><span class="v" id="t-trips">0</span></div>
+        </div>
+      </div>
+
+      <div class="mic-zone">
+        <button type="button" id="mic" class="orb" aria-label="Tap and speak">
+          <span class="l1"></span><span class="l2"></span><span class="l3"></span><span class="l4"></span>
+          <svg class="mic-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg>
+        </button>
+        <div class="status" id="status" aria-live="polite">बोलने के लिए दबाएँ · Tap and speak</div>
+        <div class="heard" id="heard"></div>
+      </div>
+
+      <div class="chips examples" aria-label="Try saying">
+        <button type="button" class="chip ex" data-say="Swiggy order 45 rupaye">“Swiggy order 45”</button>
+        <button type="button" class="chip ex" data-say="petrol 200">“Petrol 200”</button>
+        <button type="button" class="chip ex" data-say="aaj kitna kamaya">“आज कितना कमाया?”</button>
+        <button type="button" class="chip ex" data-say="paas mein petrol pump">“पास में पेट्रोल पंप”</button>
+      </div>
+
+      <form id="type-form" class="type-row" autocomplete="off">
+        <label for="type-input" class="sr">Type instead</label>
+        <input id="type-input" class="input" placeholder="या टाइप करें · or type: lunch 60">
+        <button type="submit" class="btn primary" aria-label="Send">➜</button>
+      </form>
+
+      <div class="card">
+        <div class="label row-between"><span>आज की एंट्री · Today's entries</span><span id="count" class="muted"></span></div>
+        <ul id="recent" class="recent"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SOS ============ -->
+  <section id="sos" class="screen sos-screen" aria-label="SOS">
+    <div class="sos-inner">
+      <div class="sos-title">SOS</div>
+      <div id="sos-ring" class="ring"><span id="sos-count">10</span></div>
+      <p id="sos-msg" class="sos-msg">10 सेकंड में लोकेशन भेजी जाएगी<br><span>Sending your location in 10 seconds</span></p>
+      <button type="button" id="sos-cancel" class="btn big white">रद्द करें · Cancel</button>
+      <div id="sos-actions" class="sos-actions" hidden>
+        <a id="sos-sms" class="btn big white" href="#">SMS भेजें · Send SMS</a>
+        <a id="sos-call" class="btn big outline" href="#">कॉल करें · Call</a>
+        <a id="sos-108" class="btn big outline" href="tel:112">112 Emergency</a>
+        <button type="button" id="sos-safe" class="btn ghost-w">मैं ठीक हूँ · I'm safe</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ RECEIPT ============ -->
+  <section id="receipt" class="screen" aria-label="Daily receipt">
+    <header class="top no-print">
+      <button type="button" id="receipt-back" class="pill ghost" aria-label="Back">←</button>
+      <span class="brand">रसीद · Receipt</span>
+    </header>
+    <div class="scroll">
+      <article class="paper" id="paper">
+        <div class="paper-head">
+          <img src="./img/logo.svg" alt="" class="logo-paper">
+          <div>
+            <div class="paper-title">Daily Income Receipt</div>
+            <div class="paper-sub">आज की कमाई की रसीद</div>
+          </div>
+        </div>
+        <div class="paper-meta">
+          <div><span>Rider</span><b id="r-name">—</b></div>
+          <div><span>Date</span><b id="r-date">—</b></div>
+          <div><span>Platforms</span><b id="r-plat">—</b></div>
+        </div>
+        <table class="paper-table">
+          <thead><tr><th>Time</th><th>Entry</th><th class="num">₹</th></tr></thead>
+          <tbody id="r-rows"></tbody>
+        </table>
+        <div class="paper-tot">
+          <div><span>Earned · कमाई</span><b id="r-earn">₹0</b></div>
+          <div><span>Spent · खर्च</span><b id="r-spend">₹0</b></div>
+          <div class="net-row"><span>Net · हाथ में</span><b id="r-net">₹0</b></div>
+          <div><span>Trips · ट्रिप</span><b id="r-trips">0</b></div>
+        </div>
+        <p class="paper-foot">Recorded by voice on Veloce and confirmed by the rider. Stored on the rider's phone. Receipt no. <span id="r-no">—</span></p>
+      </article>
+      <div class="row-gap no-print">
+        <button type="button" id="r-share" class="btn primary">शेयर · Share</button>
+        <button type="button" id="r-print" class="btn ghost">प्रिंट · Print / PDF</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CONFIRM SHEET ============ -->
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div id="sheet-title" class="label">सेव करें? · Save this?</div>
+      <div class="entry-big">
+        <span id="c-badge" class="badge">कमाई · Earning</span>
+        <div id="c-amount" class="amount">₹0</div>
+        <div id="c-desc" class="desc">—</div>
+      </div>
+      <div class="listening-hint" id="c-hint">“हाँ” या “नहीं” बोलें · Say “haan” or “nahi”</div>
+      <div class="row-gap">
+        <button type="button" id="c-no" class="btn ghost big">✕ नहीं · No</button>
+        <button type="button" id="c-yes" class="btn primary big">✓ हाँ · Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</main>
+
+<script type="module" src="./js/ui.js"></script>
 </body>
 </html>
