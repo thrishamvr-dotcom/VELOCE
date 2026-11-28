@@ -1,9 +1,15 @@
 // Veloce app (new UI). Built screen by screen.
 // Backend modules from Claude Code: ./voice.js, ./parser.js, ./storage.js
-import { getSettings, saveSettings } from './storage.js';
+import { getSettings, saveSettings, addEntry, getToday } from './storage.js';
+import { parseEntry, parseIntent } from './parser.js';
 import { listen, speak } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
+
+// The free online voice refuses requests that carry this site's address, so never send it.
+if (!document.querySelector('meta[name="referrer"]')) {
+  const m = document.createElement('meta'); m.name = 'referrer'; m.content = 'no-referrer'; document.head.prepend(m);
+}
 
 // ---------- Clean speech ----------
 // Voices read symbols aloud ("exclamation", "question mark", "dot") when the text has
@@ -315,7 +321,7 @@ $('otp-mic').addEventListener('click', async () => {
 async function goNext() {
   let settings = {};
   try { settings = await getSettings(); } catch { /* ignore */ }
-  if (settings.name && document.getElementById('home')) show('home');
+  if (settings.name) startHome();
   else startProfile(settings);
 }
 
@@ -604,7 +610,7 @@ async function startSafety() {
   show('safety');
 }
 
-$('done-next').addEventListener('click', startSafety);
+$('done-next').addEventListener('click', () => { sfFromHome = false; startSafety(); });
 
 
 // Vehicle numbers: "KA 01 AB 1234", "k a zero one a b one two three four", BH series "22 BH 1234 AA"
@@ -684,7 +690,7 @@ async function saveSafety() {
   } catch { /* storage unavailable */ }
   toast(`${sf('saved')} ✓`);
   await talk(sf('saved'), pf.lang);
-  if (document.getElementById('home')) show('home'); // home screen comes next
+  startHome();
 }
 
 // Live summary tiles at the top of the safety screen
@@ -737,6 +743,7 @@ const SF2 = { // [page-1 subtitle, page-2 title, next]
 };
 const sf2 = (i) => (SF2[pf.lang] || SF2['en-IN'])[i];
 let sfPage = 1;
+let sfFromHome = false;
 
 function setSafetyPage(n) {
   sfPage = n;
@@ -767,7 +774,7 @@ $('sf-save').addEventListener('click', () => {
 });
 $('sf-back').addEventListener('click', () => {
   if (sfPage === 2) setSafetyPage(1);
-  else show('profile-done');
+  else if (sfFromHome) startHome(); else show('profile-done');
 });
 
 // ---------- Profile: every line in the chosen language ----------
@@ -799,3 +806,251 @@ const DONE = {
   'gu-IN': ['નામ', 'ઉંમર', 'ભાષા', 'આગળ વધો', 'બદલો'],
   'pa-IN': ['ਨਾਮ', 'ਉਮਰ', 'ਭਾਸ਼ਾ', 'ਜਾਰੀ ਰੱਖੋ', 'ਬਦਲੋ'],
 };
+
+// =================== HOME: 1 revenue, 2 SOS, 3 income receipt, 4 vehicle & insurance ===================
+const H = {
+  'en-IN': ['Hi', "Today's earnings", 'Earned', 'Spent', 'in hand', 'Trips', 'Tap and speak', 'Listening…', '{a} earned, saved', '{a} spent, saved', 'Didn’t get the amount. Say it again', 'Earned or spent?', 'SOS', 'Hold 3 seconds to alert your family', 'Sending your location…', 'Cancel', 'Add an emergency contact first', 'Income receipt', 'Last 7 days', 'Last 30 days', 'Vehicle & insurance', 'Insurance: {d} days left', 'Insurance expired', 'Add insurance details', 'No entries yet today', 'Today you earned {e}, spent {s}. In hand {n}', 'Call 112', 'rupees', 'Edit', 'Share', 'Back'],
+  'hi-IN': ['नमस्ते', 'आज की कमाई', 'कमाया', 'खर्च', 'हाथ में', 'ट्रिप', 'माइक दबाकर बोलिए', 'सुन रहे हैं…', '{a} कमाई, सेव हो गया', '{a} खर्च, सेव हो गया', 'रकम समझ नहीं आई। फिर से बोलिए', 'कमाया या खर्च किया?', 'SOS', 'परिवार को अलर्ट करने के लिए 3 सेकंड दबाएँ', 'आपकी लोकेशन भेज रहे हैं…', 'रद्द करें', 'पहले एक इमरजेंसी कॉन्टैक्ट जोड़ें', 'कमाई की रसीद', 'पिछले 7 दिन', 'पिछले 30 दिन', 'गाड़ी और बीमा', 'बीमा: {d} दिन बाकी', 'बीमा खत्म हो गया', 'बीमा की जानकारी जोड़ें', 'आज अभी कोई एंट्री नहीं', 'आज आपने {e} कमाए, {s} खर्च किए। हाथ में {n}', '112 पर कॉल करें', 'रुपये', 'बदलें', 'शेयर करें', 'पीछे'],
+  'mr-IN': ['नमस्कार', 'आजची कमाई', 'कमावले', 'खर्च', 'हातात', 'ट्रिप', 'माइक दाबा आणि बोला', 'ऐकत आहे…', '{a} कमाई, सेव्ह झाले', '{a} खर्च, सेव्ह झाले', 'रक्कम समजली नाही. पुन्हा सांगा', 'कमावले की खर्च केले?', 'SOS', 'कुटुंबाला सावध करण्यासाठी 3 सेकंद दाबा', 'तुमचे लोकेशन पाठवत आहे…', 'रद्द करा', 'आधी एक आपत्कालीन संपर्क जोडा', 'कमाईची पावती', 'मागील 7 दिवस', 'मागील 30 दिवस', 'वाहन आणि विमा', 'विमा: {d} दिवस बाकी', 'विमा संपला', 'विम्याची माहिती जोडा', 'आज अजून नोंद नाही', 'आज तुम्ही {e} कमावले, {s} खर्च केले. हातात {n}', '112 ला कॉल करा', 'रुपये', 'बदला', 'शेअर करा', 'मागे'],
+  'bn-IN': ['নমস্কার', 'আজকের আয়', 'আয়', 'খরচ', 'হাতে', 'ট্রিপ', 'মাইক টিপে বলুন', 'শুনছি…', '{a} আয়, সেভ হয়েছে', '{a} খরচ, সেভ হয়েছে', 'টাকার অঙ্ক বোঝা যায়নি। আবার বলুন', 'আয় না খরচ?', 'SOS', 'পরিবারকে সতর্ক করতে 3 সেকেন্ড চেপে ধরুন', 'আপনার লোকেশন পাঠানো হচ্ছে…', 'বাতিল', 'আগে একটি জরুরি যোগাযোগ যোগ করুন', 'আয়ের রসিদ', 'গত 7 দিন', 'গত 30 দিন', 'গাড়ি ও বিমা', 'বিমা: আর {d} দিন', 'বিমার মেয়াদ শেষ', 'বিমার তথ্য যোগ করুন', 'আজ এখনও কোনো হিসাব নেই', 'আজ আপনি {e} আয় করেছেন, {s} খরচ করেছেন। হাতে {n}', '112-এ কল করুন', 'টাকা', 'বদলান', 'শেয়ার করুন', 'পিছনে'],
+  'ta-IN': ['வணக்கம்', 'இன்றைய வருமானம்', 'வருமானம்', 'செலவு', 'கையில்', 'பயணங்கள்', 'மைக்கை அழுத்திப் பேசுங்கள்', 'கேட்கிறேன்…', '{a} வருமானம், சேமிக்கப்பட்டது', '{a} செலவு, சேமிக்கப்பட்டது', 'தொகை புரியவில்லை. மீண்டும் சொல்லுங்கள்', 'வருமானமா செலவா?', 'SOS', 'குடும்பத்தை எச்சரிக்க 3 விநாடி அழுத்திப் பிடியுங்கள்', 'உங்கள் இருப்பிடத்தை அனுப்புகிறோம்…', 'ரத்து', 'முதலில் ஒரு அவசர தொடர்பைச் சேர்க்கவும்', 'வருமான ரசீது', 'கடந்த 7 நாட்கள்', 'கடந்த 30 நாட்கள்', 'வாகனம் & காப்பீடு', 'காப்பீடு: இன்னும் {d} நாட்கள்', 'காப்பீடு காலாவதியானது', 'காப்பீட்டு விவரங்களைச் சேர்க்கவும்', 'இன்று இன்னும் பதிவு இல்லை', 'இன்று நீங்கள் {e} சம்பாதித்தீர்கள், {s} செலவு செய்தீர்கள். கையில் {n}', '112-ஐ அழைக்கவும்', 'ரூபாய்', 'மாற்று', 'பகிர்', 'பின்செல்'],
+  'te-IN': ['నమస్తే', 'ఈరోజు సంపాదన', 'సంపాదన', 'ఖర్చు', 'చేతిలో', 'ట్రిప్పులు', 'మైక్ నొక్కి మాట్లాడండి', 'వింటున్నాను…', '{a} సంపాదన, సేవ్ అయింది', '{a} ఖర్చు, సేవ్ అయింది', 'మొత్తం అర్థం కాలేదు. మళ్ళీ చెప్పండి', 'సంపాదనా లేక ఖర్చా?', 'SOS', 'కుటుంబాన్ని అప్రమత్తం చేయడానికి 3 సెకన్లు నొక్కి పట్టుకోండి', 'మీ లొకేషన్ పంపుతున్నాం…', 'రద్దు', 'ముందుగా ఒక అత్యవసర కాంటాక్ట్ జోడించండి', 'ఆదాయ రసీదు', 'గత 7 రోజులు', 'గత 30 రోజులు', 'వాహనం & బీమా', 'బీమా: ఇంకా {d} రోజులు', 'బీమా గడువు ముగిసింది', 'బీమా వివరాలు జోడించండి', 'ఈరోజు ఇంకా ఎంట్రీలు లేవు', 'ఈరోజు మీరు {e} సంపాదించారు, {s} ఖర్చు చేశారు. చేతిలో {n}', '112 కి కాల్ చేయండి', 'రూపాయలు', 'మార్చు', 'షేర్ చేయండి', 'వెనుకకు'],
+  'kn-IN': ['ನಮಸ್ಕಾರ', 'ಇಂದಿನ ಗಳಿಕೆ', 'ಗಳಿಕೆ', 'ಖರ್ಚು', 'ಕೈಯಲ್ಲಿ', 'ಟ್ರಿಪ್‌ಗಳು', 'ಮೈಕ್ ಒತ್ತಿ ಮಾತನಾಡಿ', 'ಕೇಳುತ್ತಿದ್ದೇನೆ…', '{a} ಗಳಿಕೆ, ಉಳಿಸಲಾಗಿದೆ', '{a} ಖರ್ಚು, ಉಳಿಸಲಾಗಿದೆ', 'ಮೊತ್ತ ಅರ್ಥವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಹೇಳಿ', 'ಗಳಿಕೆಯೋ ಖರ್ಚೋ?', 'SOS', 'ಕುಟುಂಬಕ್ಕೆ ಎಚ್ಚರಿಕೆ ನೀಡಲು 3 ಸೆಕೆಂಡ್ ಒತ್ತಿ ಹಿಡಿಯಿರಿ', 'ನಿಮ್ಮ ಸ್ಥಳ ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…', 'ರದ್ದು', 'ಮೊದಲು ಒಂದು ತುರ್ತು ಸಂಪರ್ಕ ಸೇರಿಸಿ', 'ಆದಾಯ ರಸೀದಿ', 'ಕಳೆದ 7 ದಿನ', 'ಕಳೆದ 30 ದಿನ', 'ವಾಹನ ಮತ್ತು ವಿಮೆ', 'ವಿಮೆ: ಇನ್ನೂ {d} ದಿನ', 'ವಿಮೆ ಅವಧಿ ಮುಗಿದಿದೆ', 'ವಿಮೆ ವಿವರ ಸೇರಿಸಿ', 'ಇಂದು ಇನ್ನೂ ನಮೂದುಗಳಿಲ್ಲ', 'ಇಂದು ನೀವು {e} ಗಳಿಸಿದ್ದೀರಿ, {s} ಖರ್ಚು ಮಾಡಿದ್ದೀರಿ. ಕೈಯಲ್ಲಿ {n}', '112 ಗೆ ಕರೆ ಮಾಡಿ', 'ರೂಪಾಯಿ', 'ಬದಲಿಸಿ', 'ಹಂಚಿಕೊಳ್ಳಿ', 'ಹಿಂದೆ'],
+  'ml-IN': ['നമസ്കാരം', 'ഇന്നത്തെ വരുമാനം', 'വരുമാനം', 'ചെലവ്', 'കയ്യിൽ', 'ട്രിപ്പുകൾ', 'മൈക്ക് അമർത്തി സംസാരിക്കൂ', 'കേൾക്കുന്നു…', '{a} വരുമാനം, സേവ് ചെയ്തു', '{a} ചെലവ്, സേവ് ചെയ്തു', 'തുക മനസ്സിലായില്ല. വീണ്ടും പറയൂ', 'വരുമാനമോ ചെലവോ?', 'SOS', 'കുടുംബത്തെ അറിയിക്കാൻ 3 സെക്കൻഡ് അമർത്തിപ്പിടിക്കൂ', 'നിങ്ങളുടെ ലൊക്കേഷൻ അയയ്ക്കുന്നു…', 'റദ്ദാക്കുക', 'ആദ്യം ഒരു അടിയന്തര കോൺടാക്റ്റ് ചേർക്കൂ', 'വരുമാന രസീത്', 'കഴിഞ്ഞ 7 ദിവസം', 'കഴിഞ്ഞ 30 ദിവസം', 'വാഹനവും ഇൻഷുറൻസും', 'ഇൻഷുറൻസ്: ഇനി {d} ദിവസം', 'ഇൻഷുറൻസ് കാലാവധി കഴിഞ്ഞു', 'ഇൻഷുറൻസ് വിവരങ്ങൾ ചേർക്കൂ', 'ഇന്ന് ഇതുവരെ എൻട്രികളില്ല', 'ഇന്ന് നിങ്ങൾ {e} സമ്പാദിച്ചു, {s} ചെലവാക്കി. കയ്യിൽ {n}', '112-ൽ വിളിക്കൂ', 'രൂപ', 'മാറ്റുക', 'ഷെയർ ചെയ്യുക', 'പിന്നോട്ട്'],
+  'gu-IN': ['નમસ્તે', 'આજની કમાણી', 'કમાણી', 'ખર્ચ', 'હાથમાં', 'ટ્રિપ', 'માઇક દબાવીને બોલો', 'સાંભળી રહ્યા છીએ…', '{a} કમાણી, સેવ થઈ ગયું', '{a} ખર્ચ, સેવ થઈ ગયું', 'રકમ સમજાઈ નહીં. ફરી બોલો', 'કમાણી કે ખર્ચ?', 'SOS', 'પરિવારને સાવધ કરવા 3 સેકન્ડ દબાવી રાખો', 'તમારું લોકેશન મોકલી રહ્યા છીએ…', 'રદ કરો', 'પહેલા એક ઇમરજન્સી સંપર્ક ઉમેરો', 'કમાણીની રસીદ', 'છેલ્લા 7 દિવસ', 'છેલ્લા 30 દિવસ', 'વાહન અને વીમો', 'વીમો: હજુ {d} દિવસ', 'વીમાની મુદત પૂરી થઈ', 'વીમાની વિગતો ઉમેરો', 'આજે હજુ કોઈ એન્ટ્રી નથી', 'આજે તમે {e} કમાયા, {s} ખર્ચ્યા. હાથમાં {n}', '112 પર કૉલ કરો', 'રૂપિયા', 'બદલો', 'શેર કરો', 'પાછળ'],
+  'pa-IN': ['ਸਤ ਸ੍ਰੀ ਅਕਾਲ', 'ਅੱਜ ਦੀ ਕਮਾਈ', 'ਕਮਾਈ', 'ਖਰਚਾ', 'ਹੱਥ ਵਿੱਚ', 'ਟ੍ਰਿਪ', 'ਮਾਈਕ ਦਬਾ ਕੇ ਬੋਲੋ', 'ਸੁਣ ਰਹੇ ਹਾਂ…', '{a} ਕਮਾਈ, ਸੇਵ ਹੋ ਗਿਆ', '{a} ਖਰਚਾ, ਸੇਵ ਹੋ ਗਿਆ', 'ਰਕਮ ਸਮਝ ਨਹੀਂ ਆਈ। ਦੁਬਾਰਾ ਬੋਲੋ', 'ਕਮਾਈ ਜਾਂ ਖਰਚਾ?', 'SOS', 'ਪਰਿਵਾਰ ਨੂੰ ਸੁਚੇਤ ਕਰਨ ਲਈ 3 ਸਕਿੰਟ ਦਬਾ ਕੇ ਰੱਖੋ', 'ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਭੇਜ ਰਹੇ ਹਾਂ…', 'ਰੱਦ ਕਰੋ', 'ਪਹਿਲਾਂ ਇੱਕ ਐਮਰਜੈਂਸੀ ਸੰਪਰਕ ਜੋੜੋ', 'ਕਮਾਈ ਦੀ ਰਸੀਦ', 'ਪਿਛਲੇ 7 ਦਿਨ', 'ਪਿਛਲੇ 30 ਦਿਨ', 'ਵਾਹਨ ਅਤੇ ਬੀਮਾ', 'ਬੀਮਾ: {d} ਦਿਨ ਬਾਕੀ', 'ਬੀਮੇ ਦੀ ਮਿਆਦ ਖਤਮ', 'ਬੀਮੇ ਦੀ ਜਾਣਕਾਰੀ ਜੋੜੋ', 'ਅੱਜ ਹਾਲੇ ਕੋਈ ਐਂਟਰੀ ਨਹੀਂ', 'ਅੱਜ ਤੁਸੀਂ {e} ਕਮਾਏ, {s} ਖਰਚੇ। ਹੱਥ ਵਿੱਚ {n}', '112 ਤੇ ਕਾਲ ਕਰੋ', 'ਰੁਪਏ', 'ਬਦਲੋ', 'ਸ਼ੇਅਰ ਕਰੋ', 'ਪਿੱਛੇ'],
+};
+const hT = (i, vars = {}) => String((H[pf.lang] || H['en-IN'])[i]).replace(/\{(\w)\}/g, (_, k) => vars[k] ?? '');
+const inr = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
+const sayAmt = (n) => `${Math.round(n)} ${hT(27)}`;
+const hm = { s: {}, pending: null, busy: false };
+
+async function startHome() {
+  try { hm.s = await getSettings(); } catch { hm.s = {}; }
+  if (hm.s.lang) pf.lang = hm.s.lang;
+  document.querySelectorAll('#home [data-h], #receipt [data-h], #sos-over [data-h]').forEach((el) => { el.textContent = hT(+el.dataset.h); });
+  $('hm-hi').textContent = `${hT(0)}, ${hm.s.name || ''}`.replace(/,\s*$/, '');
+  $('hm-amt').placeholder = '₹';
+  show('home');
+  renderVehicle();
+  await refreshToday();
+  refreshWeek();
+}
+
+// ---------- 1. Revenue ----------
+async function refreshToday() {
+  let t = { earnings: 0, expenses: 0, net: 0, trips: 0, entries: [] };
+  try { t = await getToday(); } catch { /* storage unavailable */ }
+  hm.today = t;
+  const net = $('hm-net');
+  net.textContent = Math.round(Math.abs(t.net)).toLocaleString('en-IN');
+  net.classList.toggle('neg', t.net < 0);
+  if (t.net < 0) net.textContent = '−' + net.textContent;
+  $('hm-earn').textContent = inr(t.earnings);
+  $('hm-spend').textContent = inr(t.expenses);
+  $('hm-trips').textContent = t.trips;
+  const list = $('hm-list');
+  list.innerHTML = '';
+  const last = t.entries.slice(-5).reverse();
+  if (!last.length) { const li = document.createElement('li'); li.className = 'none'; li.textContent = hT(24); list.append(li); }
+  for (const e of last) {
+    const li = document.createElement('li');
+    const what = document.createElement('span');
+    // Brand names (Swiggy, Rapido) stay as they are; otherwise show "Earned"/"Spent" in the chosen language
+    const name = e.platform ? e.platform.charAt(0).toUpperCase() + e.platform.slice(1) : hT(e.type === 'earning' ? 2 : 3);
+    what.textContent = `${new Date(e.ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}  ${name}`;
+    const amt = document.createElement('b');
+    amt.className = e.type === 'earning' ? 'e' : 's';
+    amt.textContent = (e.type === 'earning' ? '+' : '−') + inr(e.amount);
+    li.append(what, amt); list.append(li);
+  }
+}
+
+async function saveEntry(entry, heard) {
+  try { await addEntry({ ...entry, text: heard || '' }); } catch { return; }
+  $('hm-ask').hidden = true; $('hm-amt').value = '';
+  await refreshToday(); refreshWeek();
+  await talk(hT(entry.type === 'earning' ? 8 : 9, { a: sayAmt(entry.amount) }), pf.lang);
+}
+
+function askWhich(amount) {
+  $('hm-ask').hidden = false;
+  $('hm-amt').value = amount ? String(amount) : '';
+  talk(hT(11), pf.lang);
+}
+
+$('hm-mic').addEventListener('click', async () => {
+  if (hm.busy) return;
+  hm.busy = true;
+  const btn = $('hm-mic');
+  btn.classList.add('listening'); $('hm-mic-l').textContent = hT(7);
+  try {
+    const heard = toAsciiDigits(await listen({ lang: pf.lang }));
+    $('hm-heard').textContent = `“${heard}”`;
+    const intent = parseIntent(heard);
+    if (intent === 'sos') { startSosCountdown(); return; }
+    if (intent === 'summary') {
+      const t = hm.today || {};
+      await talk(hT(25, { e: sayAmt(t.earnings || 0), s: sayAmt(t.expenses || 0), n: sayAmt(t.net || 0) }), pf.lang);
+      return;
+    }
+    const entry = parseEntry(heard);
+    if (entry) { await saveEntry(entry, heard); return; }
+    const num = heard.replace(/[,\s](?=\d{3}\b)/g, '').match(/\d+(\.\d+)?/);
+    if (num) askWhich(+num[0]); else { $('hm-heard').textContent = hT(10); talk(hT(10), pf.lang); }
+  } catch (err) {
+    if (err?.code !== 'aborted') {
+      const m = { permission: 2, 'no-mic': 2, offline: 3, 'no-speech': 4 }[err?.code];
+      $('hm-heard').textContent = pfMsg(m ?? 0);
+    }
+  } finally {
+    btn.classList.remove('listening'); $('hm-mic-l').textContent = hT(6);
+    hm.busy = false;
+  }
+});
+
+function manualAdd(type) {
+  const n = Number(toAsciiDigits($('hm-amt').value).replace(/[^\d.]/g, ''));
+  if (!n) { $('hm-amt').focus(); return; }
+  saveEntry({ type, amount: n, platform: null, category: type === 'earning' ? 'order' : 'other' }, $('hm-heard').textContent);
+}
+$('hm-add-e').addEventListener('click', () => manualAdd('earning'));
+$('hm-add-s').addEventListener('click', () => manualAdd('expense'));
+// Tap the big number to type an entry without voice
+$('hm-net').addEventListener('click', () => askWhich(''));
+
+// ---------- 2. SOS ----------
+let sosHold = null; let sosTick = null;
+const sosBtn = $('hm-sos');
+sosBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  sosBtn.classList.add('holding');
+  if (navigator.vibrate) navigator.vibrate(60);
+  sosHold = setTimeout(() => { sosBtn.classList.remove('holding'); sendSos(); }, 3000);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => sosBtn.addEventListener(ev, () => {
+  clearTimeout(sosHold); sosBtn.classList.remove('holding');
+}));
+sosBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// Voice "help / bachao": 5-second countdown that can be cancelled
+function startSosCountdown() {
+  let n = 5;
+  $('sos-n').textContent = n; $('sos-msg').textContent = hT(13); $('sos-cancel').textContent = hT(15);
+  $('sos-over').hidden = false;
+  talk(hT(14), pf.lang);
+  clearInterval(sosTick);
+  sosTick = setInterval(() => {
+    n -= 1; $('sos-n').textContent = n;
+    if (navigator.vibrate) navigator.vibrate(120);
+    if (n <= 0) { clearInterval(sosTick); $('sos-over').hidden = true; sendSos(); }
+  }, 1000);
+}
+$('sos-cancel').addEventListener('click', () => { clearInterval(sosTick); $('sos-over').hidden = true; });
+
+function here() {
+  return new Promise((res) => {
+    if (!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition((p) => res(p.coords), () => res(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+  });
+}
+async function sendSos() {
+  const s = await getSettings().catch(() => ({}));
+  const nums = (s.contacts || []).map((c) => c.phone).filter(Boolean);
+  if (!nums.length) { toast(hT(16)); talk(hT(16), pf.lang); sfFromHome = true; startSafety(); return; }
+  toast(hT(14));
+  const c = await here();
+  const where = c ? `https://maps.google.com/?q=${c.latitude.toFixed(5)},${c.longitude.toFixed(5)}` : '(location unavailable)';
+  const msg = `SOS from ${s.name || 'a Veloce rider'}. I need help. My location: ${where}` + (s.vehicleNo ? ` Vehicle: ${s.vehicleNo}` : '');
+  // Opens the SMS app with the message and both contacts filled in; the rider taps Send.
+  window.location.href = `sms:${nums.join(',')}?&body=${encodeURIComponent(msg)}`;
+}
+
+// ---------- 3. Income receipt ----------
+const pad2 = (n) => String(n).padStart(2, '0');
+const dayKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+async function entriesSince(days) {
+  try { await getToday(); } catch { return []; } // makes sure storage.js created the database first
+  const from = dayKey(new Date(Date.now() - (days - 1) * 864e5));
+  return new Promise((res) => {
+    const r = indexedDB.open('veloce');
+    r.onerror = () => res([]);
+    r.onsuccess = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains('entries')) { db.close(); return res([]); }
+      const q = db.transaction('entries').objectStore('entries').index('day').getAll(IDBKeyRange.lowerBound(from));
+      q.onsuccess = () => { db.close(); res(q.result || []); };
+      q.onerror = () => { db.close(); res([]); };
+    };
+  });
+}
+async function refreshWeek() {
+  const rows = await entriesSince(7);
+  const earned = rows.filter((e) => e.type === 'earning').reduce((a, e) => a + e.amount, 0);
+  $('hm-week').textContent = inr(earned);
+}
+let rcDays = 7; let rcText = '';
+async function openReceipt() {
+  $('rc-title').textContent = hT(17);
+  $('rc-back').textContent = hT(30);
+  $('rc-share').textContent = hT(29);
+  show('receipt');
+  await renderReceipt();
+}
+async function renderReceipt() {
+  const s = hm.s;
+  const rows = await entriesSince(rcDays);
+  const byDay = new Map();
+  for (const e of rows) {
+    const d = byDay.get(e.day) || { e: 0, s: 0, trips: 0 };
+    if (e.type === 'earning') { d.e += e.amount; if (e.category === 'order' || e.category === 'ride') d.trips += 1; } else d.s += e.amount;
+    byDay.set(e.day, d);
+  }
+  const days = [...byDay.keys()].sort();
+  const tot = days.reduce((a, k) => { const d = byDay.get(k); a.e += d.e; a.s += d.s; a.t += d.trips; return a; }, { e: 0, s: 0, t: 0 });
+  const fmtDay = (k) => new Date(k + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const from = new Date(Date.now() - (rcDays - 1) * 864e5).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const to = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const paper = $('rc-paper');
+  paper.innerHTML = `<h3>Income statement</h3>
+    <p class="rc-meta"></p>
+    <table><thead><tr><th>Date</th><th>Trips</th><th>Earned</th><th>Spent</th><th>Net</th></tr></thead><tbody></tbody>
+    <tfoot><tr><td>Total</td><td>${tot.t}</td><td>${inr(tot.e)}</td><td>${inr(tot.s)}</td><td>${inr(tot.e - tot.s)}</td></tr></tfoot></table>
+    <p class="rc-note">Self-recorded by the rider in the Veloce app. Average per active day: ${inr(days.length ? (tot.e - tot.s) / days.length : 0)}.</p>`;
+  const meta = paper.querySelector('.rc-meta');
+  meta.textContent = '';
+  [`Name: ${s.name || '-'}`, `Phone: ${s.phone || '-'}`, `Vehicle: ${s.vehicleNo || '-'}`, `Period: ${from} to ${to} (${rcDays} days)`]
+    .forEach((line, i) => { if (i) meta.append(document.createElement('br')); meta.append(line); });
+  const tb = paper.querySelector('tbody');
+  for (const k of days) {
+    const d = byDay.get(k); const tr = document.createElement('tr');
+    [fmtDay(k), d.trips, inr(d.e), inr(d.s), inr(d.e - d.s)].forEach((v) => { const td = document.createElement('td'); td.textContent = v; tr.append(td); });
+    tb.append(tr);
+  }
+  if (!days.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 5; td.textContent = '-'; tr.append(td); tb.append(tr); }
+  rcText = `Veloce income statement\n${s.name || ''} ${s.phone || ''}\n${from} to ${to}\nEarned ${inr(tot.e)}, spent ${inr(tot.s)}, net ${inr(tot.e - tot.s)} over ${tot.t} trips.`;
+}
+document.querySelectorAll('.rc-tab').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.rc-tab').forEach((x) => x.classList.toggle('on', x === b));
+  rcDays = +b.dataset.days; renderReceipt();
+}));
+$('hm-rcpt').addEventListener('click', openReceipt);
+$('rc-back').addEventListener('click', startHome);
+$('rc-share').addEventListener('click', async () => {
+  if (navigator.share) { try { await navigator.share({ title: 'Veloce income statement', text: rcText }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
+  window.print(); // fallback: print or "Save as PDF"
+});
+
+// ---------- 4. Vehicle & insurance ----------
+function renderVehicle() {
+  const s = hm.s;
+  $('hm-plate').textContent = s.vehicleNo || '—';
+  const el = $('hm-ins');
+  el.className = 'hm-ts';
+  const exp = s.insurance?.expiry;
+  if (!exp) { el.textContent = hT(23); return; }
+  const days = Math.ceil((new Date(exp + 'T23:59') - new Date()) / 864e5);
+  if (days < 0) { el.textContent = hT(22); el.classList.add('bad'); }
+  else { el.textContent = hT(21, { d: days }); if (days <= 30) el.classList.add('warn'); }
+}
+$('hm-veh').addEventListener('click', async () => { sfFromHome = true; await startSafety(); setSafetyPage(2); });
