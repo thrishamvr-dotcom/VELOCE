@@ -38,16 +38,33 @@ function voicesReady() {
     synth.addEventListener('voiceschanged', () => { clearTimeout(t); res(synth.getVoices()); }, { once: true });
   });
 }
-async function canSpeakIn(lang) {
-  if (await hasSarvam()) return true;
+// Speak only clean text, always in the asked language:
+// 1) Sarvam (if the server has a key)  2) this device's voice for that language
+// 3) an online voice for that language (for laptops/phones with no Malayalam, Tamil... voice).
+// Never falls back to an English voice, so nothing is read wrongly.
+async function hasLocalVoice(lang) {
   const want = lang.slice(0, 2).toLowerCase();
   return (await voicesReady()).some((v) => String(v.lang).toLowerCase().replace('_', '-').startsWith(want));
 }
-// Speak only clean text, only in a voice that matches. Otherwise the words stay on screen.
+let onlineAudio = null;
+function onlineSay(text, lang) {
+  return new Promise((done) => {
+    try { onlineAudio?.pause(); } catch { /* ignore */ }
+    const a = new Audio(`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang.slice(0, 2)}&q=${encodeURIComponent(text.slice(0, 190))}`);
+    onlineAudio = a;
+    const t = setTimeout(done, 9000);
+    const end = () => { clearTimeout(t); done(); };
+    a.onended = end; a.onerror = end;
+    Promise.resolve(a.play()).catch(end);
+  });
+}
 async function talk(text, lang) {
   const clean = speakable(text);
-  if (!clean || !(await canSpeakIn(lang))) return;
-  try { await speak(clean, { lang }); } catch { /* text is already on screen */ }
+  if (!clean) return;
+  try {
+    if ((await hasSarvam()) || (await hasLocalVoice(lang))) { await speak(clean, { lang }); return; }
+    if (navigator.onLine !== false) await onlineSay(clean, lang);
+  } catch { /* the words are on screen */ }
 }
 
 function show(id) {
@@ -318,7 +335,13 @@ const LANG_WORDS = [
 ];
 // Questions and labels in each language. After a language is picked, everything switches to it.
 const Q = {
-  lang: { 'en-IN': ['Which language do you speak?', 'Say it, or tap one below'] },
+  lang: {
+    'en-IN': ['Which language do you speak?', 'Say it, or tap one below'], 'hi-IN': ['आप कौन सी भाषा बोलते हैं?', 'बोलिए, या नीचे से चुनिए'],
+    'mr-IN': ['तुम्ही कोणती भाषा बोलता?', 'सांगा, किंवा खाली निवडा'], 'bn-IN': ['আপনি কোন ভাষায় কথা বলেন?', 'বলুন, অথবা নিচে থেকে বেছে নিন'],
+    'ta-IN': ['நீங்கள் எந்த மொழி பேசுவீர்கள்?', 'சொல்லுங்கள், அல்லது கீழே தேர்வு செய்யுங்கள்'], 'te-IN': ['మీరు ఏ భాష మాట్లాడతారు?', 'చెప్పండి, లేదా కింద ఎంచుకోండి'],
+    'kn-IN': ['ನೀವು ಯಾವ ಭಾಷೆ ಮಾತನಾಡುತ್ತೀರಿ?', 'ಹೇಳಿ, ಅಥವಾ ಕೆಳಗೆ ಆಯ್ಕೆ ಮಾಡಿ'], 'ml-IN': ['നിങ്ങൾ ഏത് ഭാഷയാണ് സംസാരിക്കുന്നത്?', 'പറയൂ, അല്ലെങ്കിൽ താഴെ നിന്ന് തിരഞ്ഞെടുക്കൂ'],
+    'gu-IN': ['તમે કઈ ભાષા બોલો છો?', 'બોલો, અથવા નીચેથી પસંદ કરો'], 'pa-IN': ['ਤੁਸੀਂ ਕਿਹੜੀ ਭਾਸ਼ਾ ਬੋਲਦੇ ਹੋ?', 'ਬੋਲੋ, ਜਾਂ ਹੇਠਾਂ ਚੁਣੋ'],
+  },
   name: {
     'en-IN': ["What's your name?", 'Say your name'], 'hi-IN': ['आपका नाम क्या है?', 'अपना नाम बोलिए'],
     'mr-IN': ['तुमचे नाव काय आहे?', 'तुमचे नाव सांगा'], 'bn-IN': ['আপনার নাম কী?', 'আপনার নাম বলুন'],
@@ -329,7 +352,7 @@ const Q = {
   age: {
     'en-IN': ['How old are you?', 'Say your age'], 'hi-IN': ['आपकी उम्र कितनी है?', 'अपनी उम्र बोलिए'],
     'mr-IN': ['तुमचे वय किती आहे?', 'तुमचे वय सांगा'], 'bn-IN': ['আপনার বয়স কত?', 'আপনার বয়স বলুন'],
-    'ta-IN': ['உங்கள் வயது என்ன?', 'உங்கள் வயதைச் சொல்லுங்கள்'], 'te-IN': ['మీ వయస్సు ఎంత?', 'మీ వయస్సు చెప్పండి'],
+    'ta-IN': ['உங்களுக்கு எத்தனை வயது?', 'உங்கள் வயதைச் சொல்லுங்கள்'], 'te-IN': ['మీ వయస్సు ఎంత?', 'మీ వయస్సు చెప్పండి'],
     'kn-IN': ['ನಿಮ್ಮ ವಯಸ್ಸು ಎಷ್ಟು?', 'ನಿಮ್ಮ ವಯಸ್ಸು ಹೇಳಿ'], 'ml-IN': ['നിങ്ങളുടെ പ്രായം എത്ര?', 'നിങ്ങളുടെ പ്രായം പറയൂ'],
     'gu-IN': ['તમારી ઉંમર કેટલી છે?', 'તમારી ઉંમર બોલો'], 'pa-IN': ['ਤੁਹਾਡੀ ਉਮਰ ਕਿੰਨੀ ਹੈ?', 'ਆਪਣੀ ਉਮਰ ਦੱਸੋ'],
   },
@@ -340,7 +363,7 @@ const UI = {
   'hi-IN': ['आगे', 'पीछे', 'सेव करें', 'माइक दबाकर बोलिए', 'सुन रहे हैं…', 'या यहाँ लिखें', 'सब तैयार है', 'ठीक है', 'साल', 'अपनी प्रोफ़ाइल बनाएँ'],
   'mr-IN': ['पुढे', 'मागे', 'सेव्ह करा', 'माइक दाबा आणि बोला', 'ऐकत आहे…', 'किंवा इथे टाइप करा', 'सर्व तयार आहे', 'ठीक आहे', 'वर्षे', 'तुमची प्रोफाइल बनवा'],
   'bn-IN': ['পরবর্তী', 'পিছনে', 'সেভ করুন', 'মাইক টিপে বলুন', 'শুনছি…', 'অথবা এখানে লিখুন', 'সব তৈরি', 'ঠিক আছে', 'বছর', 'আপনার প্রোফাইল তৈরি করুন'],
-  'ta-IN': ['அடுத்து', 'பின்', 'சேமி', 'மைக்கை அழுத்திப் பேசுங்கள்', 'கேட்கிறேன்…', 'அல்லது இங்கே தட்டச்சு செய்யுங்கள்', 'எல்லாம் தயார்', 'சரி', 'வயது', 'உங்கள் சுயவிவரம்'],
+  'ta-IN': ['அடுத்து', 'பின்செல்', 'சேமி', 'மைக்கை அழுத்திப் பேசுங்கள்', 'கேட்கிறேன்…', 'அல்லது இங்கே தட்டச்சு செய்யுங்கள்', 'எல்லாம் தயார்', 'சரி', 'வயது', 'உங்கள் சுயவிவரம்'],
   'te-IN': ['తర్వాత', 'వెనుకకు', 'సేవ్ చేయండి', 'మైక్ నొక్కి మాట్లాడండి', 'వింటున్నాను…', 'లేదా ఇక్కడ టైప్ చేయండి', 'అంతా సిద్ధం', 'సరే', 'సంవత్సరాలు', 'మీ ప్రొఫైల్'],
   'kn-IN': ['ಮುಂದೆ', 'ಹಿಂದೆ', 'ಉಳಿಸಿ', 'ಮೈಕ್ ಒತ್ತಿ ಮಾತನಾಡಿ', 'ಕೇಳುತ್ತಿದ್ದೇನೆ…', 'ಅಥವಾ ಇಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ', 'ಎಲ್ಲಾ ಸಿದ್ಧ', 'ಸರಿ', 'ವರ್ಷ', 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್'],
   'ml-IN': ['അടുത്തത്', 'പിന്നോട്ട്', 'സേവ് ചെയ്യുക', 'മൈക്ക് അമർത്തി സംസാരിക്കൂ', 'കേൾക്കുന്നു…', 'അല്ലെങ്കിൽ ഇവിടെ ടൈപ്പ് ചെയ്യൂ', 'എല്ലാം തയ്യാർ', 'ശരി', 'വയസ്സ്', 'നിങ്ങളുടെ പ്രൊഫൈൽ'],
@@ -375,9 +398,10 @@ function renderStep(askAloud) {
   $('pf-back').style.visibility = pf.step === 0 ? 'hidden' : 'visible';
   $('pf-next').textContent = pf.step === STEPS.length - 1 ? ui(2) : ui(0);
   $('pf-back').textContent = ui(1);
-  $('pf-kicker').textContent = key === 'lang' ? 'Set up your profile' : ui(9);
+  $('pf-kicker').textContent = ui(9);
   document.querySelectorAll('.lang').forEach((b) => b.classList.toggle('on', b.dataset.lang === pf.lang));
   const input = $('pf-input');
+  input.placeholder = ui(5);
   if (key === 'name') {
     input.value = pf.name; input.type = 'text'; input.inputMode = 'text'; input.autocomplete = 'given-name';
     input.placeholder = ui(5); $('pf-label').textContent = q;
@@ -386,7 +410,7 @@ function renderStep(askAloud) {
     input.value = pf.age; input.type = 'text'; input.inputMode = 'numeric'; input.autocomplete = 'off';
     input.placeholder = '28'; $('pf-label').textContent = q;
   }
-  setStatus(key === 'lang' ? 'Tap the mic and speak' : ui(3));
+  setStatus(ui(3));
   if (askAloud) ask(q);
 }
 
@@ -398,7 +422,7 @@ async function ask(question) {
   listenForAnswer();
 }
 // Speak in the chosen language (the language question itself is in English).
-const speakLang = () => (STEPS[pf.step] === 'lang' ? 'en-IN' : pf.lang);
+const speakLang = () => pf.lang;
 // For the language question we listen in Hindi (handles "Hindi", "English", "Tamil"... spoken in Indian accents).
 const listenLang = () => (STEPS[pf.step] === 'lang' ? 'hi-IN' : pf.lang);
 
@@ -407,7 +431,7 @@ async function listenForAnswer() {
   pf.busy = true;
   const orb = $('pf-mic');
   orb.classList.add('listening');
-  setStatus(STEPS[pf.step] === 'lang' ? 'Listening…' : ui(4));
+  setStatus(ui(4));
   try {
     const heard = await listen({ lang: listenLang() });
     orb.classList.remove('listening');
@@ -415,8 +439,9 @@ async function listenForAnswer() {
   } catch (err) {
     orb.classList.remove('listening');
     if (err?.code !== 'aborted') {
-      setStatus(STEPS[pf.step] === 'lang' ? 'Tap the mic to try again' : ui(3));
-      if (err?.message && err.code !== 'no-speech') $('pf-err').textContent = err.message;
+      setStatus(pfMsg(0));
+      const m = { permission: 2, 'no-mic': 2, offline: 3, 'no-speech': 4 }[err?.code];
+      $('pf-err').textContent = m ? pfMsg(m) : pfMsg(0);
     }
   } finally {
     orb.classList.remove('listening');
@@ -431,7 +456,7 @@ function handleAnswer(text) {
   setStatus(`“${text}”`);
   if (key === 'lang') {
     const hit = LANG_WORDS.find(([, re]) => re.test(text));
-    if (!hit) { $('pf-err').textContent = 'Didn’t catch the language. Tap one below.'; return; }
+    if (!hit) { $('pf-err').textContent = pfMsg(1); return; }
     chooseLang(hit[0], true);
     return;
   }
@@ -464,7 +489,8 @@ async function confirmAndNext(line) {
 function chooseLang(code, spoken) {
   pf.lang = code;
   document.querySelectorAll('.lang').forEach((b) => b.classList.toggle('on', b.dataset.lang === code));
-  if (spoken) confirmAndNext(`${LANGS[code]}, ${(UI[code] || UI['en-IN'])[7]}`);
+  if (spoken) { confirmAndNext(`${LANGS[code]}, ${(UI[code] || UI['en-IN'])[7]}`); return; }
+  if (STEPS[pf.step] === 'lang') renderStep(false);
 }
 document.querySelectorAll('.lang').forEach((b) => b.addEventListener('click', () => { chooseLang(b.dataset.lang, false); }));
 
@@ -572,11 +598,12 @@ async function startSafety() {
   $('ins-exp').value = s.insurance?.expiry || '';
   $('sf-err').textContent = '';
   updateTiles();
+  setSafetyPage(1);
   show('safety');
 }
 
 $('done-next').addEventListener('click', startSafety);
-$('sf-back').addEventListener('click', () => show('profile-done'));
+
 
 // Vehicle numbers: "KA 01 AB 1234", "k a zero one a b one two three four", BH series "22 BH 1234 AA"
 const LETTER_WORDS = { ay: 'A', bee: 'B', be: 'B', see: 'C', cee: 'C', dee: 'D', ee: 'E', ef: 'F', jee: 'G', ji: 'G', aitch: 'H', eye: 'I', jay: 'J', kay: 'K', el: 'L', em: 'M', en: 'N', pee: 'P', cue: 'Q', queue: 'Q', are: 'R', ar: 'R', es: 'S', tee: 'T', you: 'U', vee: 'V', ex: 'X', why: 'Y', zed: 'Z', zee: 'Z' };
@@ -624,7 +651,7 @@ document.querySelectorAll('.fmic').forEach((btn) => btn.addEventListener('click'
 }));
 $('veh').addEventListener('blur', () => { const f = formatVehicle($('veh').value); if (f) $('veh').value = f; });
 
-$('sf-save').addEventListener('click', async () => {
+async function saveSafety() {
   const err = $('sf-err');
   document.querySelectorAll('#safety .fin').forEach((f) => f.classList.remove('bad'));
   const bad = (id, msg) => { $(id).closest('.fin').classList.add('bad'); err.textContent = msg; $(id).focus(); };
@@ -656,7 +683,7 @@ $('sf-save').addEventListener('click', async () => {
   toast(`${sf('saved')} ✓`);
   await talk(sf('saved'), pf.lang);
   if (document.getElementById('home')) show('home'); // home screen comes next
-});
+}
 
 // Live summary tiles at the top of the safety screen
 const TILE_TXT = {
@@ -692,3 +719,67 @@ document.querySelectorAll('#safety .fin input').forEach((inp) => inp.addEventLis
   inp.closest('.fin').classList.remove('bad');
   $('sf-err').textContent = '';
 }));
+
+// ---------- Safety split into 2 pages: 1 = emergency contacts, 2 = vehicle & insurance ----------
+const SF2 = { // [page-1 subtitle, page-2 title, next]
+  'en-IN': ['Your family gets your location in an emergency', 'Vehicle & insurance', 'Next'],
+  'hi-IN': ['आपात स्थिति में आपकी लोकेशन परिवार को भेजी जाएगी', 'गाड़ी और बीमा', 'आगे'],
+  'mr-IN': ['आणीबाणीत तुमचे लोकेशन कुटुंबाला पाठवले जाईल', 'वाहन आणि विमा', 'पुढे'],
+  'bn-IN': ['জরুরি অবস্থায় আপনার লোকেশন পরিবারকে পাঠানো হবে', 'গাড়ি ও বিমা', 'পরবর্তী'],
+  'ta-IN': ['அவசர நேரத்தில் உங்கள் இருப்பிடம் குடும்பத்திற்கு அனுப்பப்படும்', 'வாகனம் & காப்பீடு', 'அடுத்து'],
+  'te-IN': ['అత్యవసర సమయంలో మీ లొకేషన్ కుటుంబానికి పంపబడుతుంది', 'వాహనం & బీమా', 'తర్వాత'],
+  'kn-IN': ['ತುರ್ತು ಸಂದರ್ಭದಲ್ಲಿ ನಿಮ್ಮ ಸ್ಥಳ ಕುಟುಂಬಕ್ಕೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ', 'ವಾಹನ ಮತ್ತು ವಿಮೆ', 'ಮುಂದೆ'],
+  'ml-IN': ['അടിയന്തര ഘട്ടത്തിൽ നിങ്ങളുടെ ലൊക്കേഷൻ കുടുംബത്തിന് അയയ്ക്കും', 'വാഹനവും ഇൻഷുറൻസും', 'അടുത്തത്'],
+  'gu-IN': ['કટોકટીમાં તમારું લોકેશન પરિવારને મોકલાશે', 'વાહન અને વીમો', 'આગળ'],
+  'pa-IN': ['ਐਮਰਜੈਂਸੀ ਵਿੱਚ ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਪਰਿਵਾਰ ਨੂੰ ਭੇਜੀ ਜਾਵੇਗੀ', 'ਵਾਹਨ ਅਤੇ ਬੀਮਾ', 'ਅੱਗੇ'],
+};
+const sf2 = (i) => (SF2[pf.lang] || SF2['en-IN'])[i];
+let sfPage = 1;
+
+function setSafetyPage(n) {
+  sfPage = n;
+  document.querySelectorAll('#safety .sf-card').forEach((c) => { c.hidden = c.dataset.page !== String(n); });
+  document.querySelectorAll('#safety .sf-pages span').forEach((d, i) => d.classList.toggle('on', i === n - 1));
+  $('sf-title').textContent = n === 1 ? sf('ec') : sf2(1);
+  $('sf-subtxt').textContent = n === 1 ? sf2(0) : sf('sub');
+  $('sf-save').textContent = n === 1 ? sf2(2) : sf('save');
+  $('sf-err').textContent = '';
+  document.querySelector('#safety .sf-body').scrollTop = 0;
+}
+
+function validateContacts() {
+  const err = $('sf-err');
+  document.querySelectorAll('#safety .fin').forEach((f) => f.classList.remove('bad'));
+  const bad = (id, msg) => { $(id).closest('.fin').classList.add('bad'); err.textContent = msg; $(id).focus(); return false; };
+  const okPhone = (p) => /^[6-9]\d{9}$/.test(p);
+  if (!cleanName($('c1-name').value)) return bad('c1-name', sf('needC1'));
+  if (!okPhone($('c1-phone').value)) return bad('c1-phone', sf('badPhone'));
+  if (($('c2-name').value.trim() || $('c2-phone').value) && !okPhone($('c2-phone').value)) return bad('c2-phone', sf('badPhone'));
+  err.textContent = '';
+  return true;
+}
+
+$('sf-save').addEventListener('click', () => {
+  if (sfPage === 1) { if (validateContacts()) setSafetyPage(2); return; }
+  saveSafety();
+});
+$('sf-back').addEventListener('click', () => {
+  if (sfPage === 2) setSafetyPage(1);
+  else show('profile-done');
+});
+
+// ---------- Profile: every line in the chosen language ----------
+// [try again, didn't catch language, mic blocked, no internet, didn't hear]
+const PF_MSG = {
+  'en-IN': ['Tap the mic to try again', 'Didn’t catch the language. Tap one below', 'Allow the microphone to speak', 'No internet. Type your answer', 'Didn’t hear you. Tap the mic and speak'],
+  'hi-IN': ['फिर से बोलने के लिए माइक दबाइए', 'भाषा समझ नहीं आई। नीचे से चुनिए', 'बोलने के लिए माइक की अनुमति दीजिए', 'इंटरनेट नहीं है। जवाब लिखिए', 'आवाज़ नहीं आई। माइक दबाकर बोलिए'],
+  'mr-IN': ['पुन्हा बोलण्यासाठी माइक दाबा', 'भाषा समजली नाही। खाली निवडा', 'बोलण्यासाठी माइकला परवानगी द्या', 'इंटरनेट नाही। उत्तर टाइप करा', 'आवाज ऐकू आला नाही। माइक दाबून बोला'],
+  'bn-IN': ['আবার বলতে মাইক টিপুন', 'ভাষা বোঝা যায়নি। নিচে থেকে বেছে নিন', 'বলার জন্য মাইকের অনুমতি দিন', 'ইন্টারনেট নেই। উত্তর লিখুন', 'শুনতে পাইনি। মাইক টিপে বলুন'],
+  'ta-IN': ['மீண்டும் பேச மைக்கை அழுத்துங்கள்', 'மொழி புரியவில்லை. கீழே தேர்வு செய்யுங்கள்', 'பேச மைக் அனுமதி தாருங்கள்', 'இணையம் இல்லை. பதிலைத் தட்டச்சு செய்யுங்கள்', 'கேட்கவில்லை. மைக்கை அழுத்திப் பேசுங்கள்'],
+  'te-IN': ['మళ్ళీ మాట్లాడటానికి మైక్ నొక్కండి', 'భాష అర్థం కాలేదు. కింద ఎంచుకోండి', 'మాట్లాడటానికి మైక్ అనుమతి ఇవ్వండి', 'ఇంటర్నెట్ లేదు. సమాధానం టైప్ చేయండి', 'వినిపించలేదు. మైక్ నొక్కి మాట్లాడండి'],
+  'kn-IN': ['ಮತ್ತೆ ಮಾತನಾಡಲು ಮೈಕ್ ಒತ್ತಿ', 'ಭಾಷೆ ಅರ್ಥವಾಗಲಿಲ್ಲ. ಕೆಳಗೆ ಆಯ್ಕೆ ಮಾಡಿ', 'ಮಾತನಾಡಲು ಮೈಕ್ ಅನುಮತಿ ನೀಡಿ', 'ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ. ಉತ್ತರ ಟೈಪ್ ಮಾಡಿ', 'ಕೇಳಿಸಲಿಲ್ಲ. ಮೈಕ್ ಒತ್ತಿ ಮಾತನಾಡಿ'],
+  'ml-IN': ['വീണ്ടും സംസാരിക്കാൻ മൈക്ക് അമർത്തൂ', 'ഭാഷ മനസ്സിലായില്ല. താഴെ നിന്ന് തിരഞ്ഞെടുക്കൂ', 'സംസാരിക്കാൻ മൈക്കിന് അനുമതി നൽകൂ', 'ഇന്റർനെറ്റ് ഇല്ല. ഉത്തരം ടൈപ്പ് ചെയ്യൂ', 'കേട്ടില്ല. മൈക്ക് അമർത്തി സംസാരിക്കൂ'],
+  'gu-IN': ['ફરી બોલવા માટે માઇક દબાવો', 'ભાષા સમજાઈ નહીં. નીચેથી પસંદ કરો', 'બોલવા માટે માઇકની પરવાનગી આપો', 'ઇન્ટરનેટ નથી. જવાબ લખો', 'અવાજ સંભળાયો નહીં. માઇક દબાવીને બોલો'],
+  'pa-IN': ['ਦੁਬਾਰਾ ਬੋਲਣ ਲਈ ਮਾਈਕ ਦਬਾਓ', 'ਭਾਸ਼ਾ ਸਮਝ ਨਹੀਂ ਆਈ। ਹੇਠਾਂ ਚੁਣੋ', 'ਬੋਲਣ ਲਈ ਮਾਈਕ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ', 'ਇੰਟਰਨੈੱਟ ਨਹੀਂ ਹੈ। ਜਵਾਬ ਲਿਖੋ', 'ਆਵਾਜ਼ ਨਹੀਂ ਆਈ। ਮਾਈਕ ਦਬਾ ਕੇ ਬੋਲੋ'],
+};
+const pfMsg = (i) => (PF_MSG[pf.lang] || PF_MSG['en-IN'])[i];

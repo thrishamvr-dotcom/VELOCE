@@ -302,3 +302,7 @@ button { font: inherit; cursor: pointer; }
 #safety .pf-foot { background: #F2F3F7; }
 #safety .btn-main { background: #111318; box-shadow: none; border-radius: 16px; }
 #safety .btn-ghost { background: #fff; border: 0; color: #111318; }
+.sf-pages { display: flex; gap: 6px; margin-top: 10px; }
+.sf-pages span { width: 22px; height: 5px; border-radius: 3px; background: #D5D9E0; transition: background .3s, width .3s; }
+.sf-pages span.on { width: 34px; background: #111318; }
+#safety .sf-card[hidden] { display: none !important; }
