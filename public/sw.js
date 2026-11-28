@@ -8,7 +8,7 @@
 //   /api/*                              -> never cached
 // Bump VERSION whenever app files change so phones drop the old cache.
 
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = `veloce-${VERSION}`;
 const FONT_CACHE = 'veloce-fonts';
 
