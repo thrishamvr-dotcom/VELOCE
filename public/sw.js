@@ -1,8 +1,14 @@
 // Veloce service worker: makes the app open and work with no internet.
 // All paths are relative to this file, so it works at / (Docker) and under /<repo>/ (GitHub Pages).
-// Bump VERSION whenever app files change so phones pick up the new copy.
+//
+// Strategy:
+//   pages, index.html, .js, .css, .json -> network first (always the newest code when online),
+//                                          cache only when offline, so new HTML never runs with old JS
+//   images and Google Fonts             -> cache first (they rarely change)
+//   /api/*                              -> never cached
+// Bump VERSION whenever app files change so phones drop the old cache.
 
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `veloce-${VERSION}`;
 const FONT_CACHE = 'veloce-fonts';
 
@@ -22,12 +28,14 @@ const APP_SHELL = [
 ];
 
 const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
+const IMAGE_EXT = /\.(png|jpe?g|gif|svg|webp|avif|ico)$/i;
 const scopeUrl = (path) => new URL(path, self.registration.scope).href;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(APP_SHELL))
+      // cache: 'reload' skips the browser HTTP cache so the new version really is fetched
+      .then((cache) => cache.addAll(APP_SHELL.map((p) => new Request(p, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -42,36 +50,34 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Serve from cache straight away and refresh the cache from the network in the background.
-async function staleWhileRevalidate(event, cacheName) {
-  const { request } = event;
-  const cache = await caches.open(cacheName);
-  const cached = await cache.match(request, { ignoreSearch: cacheName === CACHE });
-  const network = fetch(request)
-    .then((res) => {
-      if (res && (res.ok || res.type === 'opaque')) return cache.put(request, res.clone()).then(() => res);
-      return res;
-    })
-    .catch(() => null);
-  if (cached) {
-    event.waitUntil(network);
-    return cached;
-  }
-  return (await network) || Response.error();
-}
-
-// Pages: network first so updates show up; the cached app when offline.
-async function networkFirstPage(request) {
+// Newest copy from the network; the cached copy only when the network fails (offline).
+async function networkFirst(request, isPage) {
   const cache = await caches.open(CACHE);
   try {
-    const res = await fetch(request);
+    const res = await fetch(request, { cache: 'no-cache' }); // revalidate with the server every time
     if (res.ok) cache.put(request, res.clone());
     return res;
   } catch {
-    return (await cache.match(request, { ignoreSearch: true }))
-      || (await cache.match(scopeUrl('./')))
-      || (await cache.match(scopeUrl('./index.html')))
-      || Response.error();
+    const cached = await cache.match(request, { ignoreSearch: true });
+    if (cached) return cached;
+    if (isPage) {
+      return (await cache.match(scopeUrl('./'))) || (await cache.match(scopeUrl('./index.html'))) || Response.error();
+    }
+    return Response.error();
+  }
+}
+
+// Cached copy if we have one; otherwise fetch it and keep it.
+async function cacheFirst(request, cacheName) {
+  const cache = await caches.open(cacheName);
+  const cached = await cache.match(request, { ignoreSearch: cacheName === CACHE });
+  if (cached) return cached;
+  try {
+    const res = await fetch(request);
+    if (res && (res.ok || res.type === 'opaque')) cache.put(request, res.clone());
+    return res;
+  } catch {
+    return Response.error();
   }
 }
 
@@ -80,18 +86,19 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  const sameOrigin = url.origin === self.location.origin;
 
-  // Voice and config always go to the network, and fail honestly when offline.
-  if (sameOrigin && url.pathname.includes('/api/')) return;
+  if (url.origin === self.location.origin) {
+    if (url.pathname.includes('/api/')) return; // voice, config, OTP: always live
+    if (IMAGE_EXT.test(url.pathname)) {
+      event.respondWith(cacheFirst(request, CACHE));
+    } else {
+      event.respondWith(networkFirst(request, request.mode === 'navigate'));
+    }
+    return;
+  }
 
-  // index.html is network-first (as a page or a direct fetch) so a new UI shows up on the next visit.
-  if (sameOrigin && (request.mode === 'navigate' || url.pathname.endsWith('/index.html'))) {
-    event.respondWith(networkFirstPage(request));
-  } else if (sameOrigin) {
-    event.respondWith(staleWhileRevalidate(event, CACHE));
-  } else if (FONT_HOSTS.has(url.hostname)) {
-    event.respondWith(staleWhileRevalidate(event, FONT_CACHE));
+  if (FONT_HOSTS.has(url.hostname)) {
+    event.respondWith(cacheFirst(request, FONT_CACHE));
   }
   // Anything else (Google Maps links etc.) passes through untouched.
 });
