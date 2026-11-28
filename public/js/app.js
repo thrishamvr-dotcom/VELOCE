@@ -553,7 +553,9 @@ async function finishProfile() {
   $('done-title').textContent = `${ui(6)}, ${pf.name}!`;
   const card = $('done-card');
   card.innerHTML = '';
-  [['Name', pf.name], ['Age', pf.age], ['Language', LANGS[pf.lang]]].forEach(([k, v]) => {
+  const d = DONE[pf.lang] || DONE['en-IN'];
+  $('done-next').textContent = d[3]; $('done-edit').textContent = d[4];
+  [[d[0], pf.name], [d[1], pf.age], [d[2], LANGS[pf.lang]]].forEach(([k, v]) => {
     const row = document.createElement('div');
     row.innerHTML = '<span></span><b></b>';
     row.children[0].textContent = k; row.children[1].textContent = v;
@@ -783,3 +785,17 @@ const PF_MSG = {
   'pa-IN': ['ਦੁਬਾਰਾ ਬੋਲਣ ਲਈ ਮਾਈਕ ਦਬਾਓ', 'ਭਾਸ਼ਾ ਸਮਝ ਨਹੀਂ ਆਈ। ਹੇਠਾਂ ਚੁਣੋ', 'ਬੋਲਣ ਲਈ ਮਾਈਕ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ', 'ਇੰਟਰਨੈੱਟ ਨਹੀਂ ਹੈ। ਜਵਾਬ ਲਿਖੋ', 'ਆਵਾਜ਼ ਨਹੀਂ ਆਈ। ਮਾਈਕ ਦਬਾ ਕੇ ਬੋਲੋ'],
 };
 const pfMsg = (i) => (PF_MSG[pf.lang] || PF_MSG['en-IN'])[i];
+
+// "You're all set" screen: [name, age, language, continue, edit]
+const DONE = {
+  'en-IN': ['Name', 'Age', 'Language', 'Continue', 'Edit'],
+  'hi-IN': ['नाम', 'उम्र', 'भाषा', 'आगे बढ़ें', 'बदलें'],
+  'mr-IN': ['नाव', 'वय', 'भाषा', 'पुढे चला', 'बदला'],
+  'bn-IN': ['নাম', 'বয়স', 'ভাষা', 'এগিয়ে যান', 'বদলান'],
+  'ta-IN': ['பெயர்', 'வயது', 'மொழி', 'தொடரவும்', 'மாற்று'],
+  'te-IN': ['పేరు', 'వయస్సు', 'భాష', 'కొనసాగించండి', 'మార్చండి'],
+  'kn-IN': ['ಹೆಸರು', 'ವಯಸ್ಸು', 'ಭಾಷೆ', 'ಮುಂದುವರಿಸಿ', 'ಬದಲಿಸಿ'],
+  'ml-IN': ['പേര്', 'പ്രായം', 'ഭാഷ', 'തുടരുക', 'മാറ്റുക'],
+  'gu-IN': ['નામ', 'ઉંમર', 'ભાષા', 'આગળ વધો', 'બદલો'],
+  'pa-IN': ['ਨਾਮ', 'ਉਮਰ', 'ਭਾਸ਼ਾ', 'ਜਾਰੀ ਰੱਖੋ', 'ਬਦਲੋ'],
+};
