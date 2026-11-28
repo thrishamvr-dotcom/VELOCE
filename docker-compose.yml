@@ -1,0 +1,11 @@
+services:
+  veloce:
+    build: .
+    ports:
+      - "3000:3000"
+    init: true
+    environment:
+      # Empty when unset, so the app starts with no .env and no keys.
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      PORT: 3000
+    restart: unless-stopped
