@@ -5,6 +5,51 @@ import { listen, speak } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 
+// ---------- Clean speech ----------
+// Voices read symbols aloud ("exclamation", "question mark", "dot") when the text has
+// punctuation or when the phone falls back to a voice for another language.
+// So: strip symbols, and only speak when a matching voice exists (or Sarvam is on).
+function speakable(text) {
+  return String(text)
+    .replace(/[✀-➿☀-⛿\u{1F300}-\u{1FAFF}✓✔]/gu, ' ')   // emoji / tick marks
+    .replace(/['’`]/g, '')                                              // You're -> Youre (no pause)
+    .replace(/[!?¿¡।॥…“”"()\[\]{}<>*_#~|\\/^=+]/g, ' ')                // symbols voices read out
+    .replace(/[–—-]/g, ' ')
+    .replace(/[,.;:]/g, ' ')                                            // some voices (e.g. Malayalam) read "dot", "comma"
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+let sarvamOn = null;
+async function hasSarvam() {
+  if (sarvamOn !== null) return sarvamOn;
+  try {
+    const r = await fetch('./api/config', { cache: 'no-store' });
+    sarvamOn = r.ok && (r.headers.get('content-type') || '').includes('json') && (await r.json()).sarvam === true;
+  } catch { sarvamOn = false; }
+  return sarvamOn;
+}
+function voicesReady() {
+  const synth = window.speechSynthesis;
+  if (!synth) return Promise.resolve([]);
+  const v = synth.getVoices();
+  if (v.length) return Promise.resolve(v);
+  return new Promise((res) => {
+    const t = setTimeout(() => res(synth.getVoices()), 800);
+    synth.addEventListener('voiceschanged', () => { clearTimeout(t); res(synth.getVoices()); }, { once: true });
+  });
+}
+async function canSpeakIn(lang) {
+  if (await hasSarvam()) return true;
+  const want = lang.slice(0, 2).toLowerCase();
+  return (await voicesReady()).some((v) => String(v.lang).toLowerCase().replace('_', '-').startsWith(want));
+}
+// Speak only clean text, only in a voice that matches. Otherwise the words stay on screen.
+async function talk(text, lang) {
+  const clean = speakable(text);
+  if (!clean || !(await canSpeakIn(lang))) return;
+  try { await speak(clean, { lang }); } catch { /* text is already on screen */ }
+}
+
 function show(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
 }
@@ -349,7 +394,7 @@ function setStatus(t) { $('pf-status').textContent = t; }
 
 // Speak the question, then listen once for the answer.
 async function ask(question) {
-  try { await speak(question, { lang: speakLang() }); } catch { /* question is on screen */ }
+  await talk(question, speakLang());
   listenForAnswer();
 }
 // Speak in the chosen language (the language question itself is in English).
@@ -394,14 +439,14 @@ function handleAnswer(text) {
     const name = cleanName(text);
     if (!name) { $('pf-err').textContent = qText('name')[1]; return; }
     fill(name);
-    confirmAndNext(`${name}, ${ui(7)}.`);
+    confirmAndNext(`${name}, ${ui(7)}`);
     return;
   }
   if (key === 'age') {
     const age = extractAge(text);
     if (!age) { $('pf-err').textContent = qText('age')[1]; return; }
     fill(String(age));
-    confirmAndNext(`${age} ${ui(8)}.`);
+    confirmAndNext(`${age} ${ui(8)}`);
   }
 }
 
@@ -412,14 +457,14 @@ function fill(v) {
 }
 
 async function confirmAndNext(line) {
-  try { await speak(line, { lang: pf.lang }); } catch { /* ignore */ }
+  await talk(line, pf.lang);
   next();
 }
 
 function chooseLang(code, spoken) {
   pf.lang = code;
   document.querySelectorAll('.lang').forEach((b) => b.classList.toggle('on', b.dataset.lang === code));
-  if (spoken) confirmAndNext(`${LANGS[code]}, ${(UI[code] || UI['en-IN'])[7]}.`);
+  if (spoken) confirmAndNext(`${LANGS[code]}, ${(UI[code] || UI['en-IN'])[7]}`);
 }
 document.querySelectorAll('.lang').forEach((b) => b.addEventListener('click', () => { chooseLang(b.dataset.lang, false); }));
 
@@ -489,7 +534,7 @@ async function finishProfile() {
     card.append(row);
   });
   show('profile-done');
-  try { await speak(`${ui(6)}, ${pf.name}!`, { lang: pf.lang }); } catch { /* ignore */ }
+  await talk(`${ui(6)}, ${pf.name}`, pf.lang);
 }
 $('done-edit').addEventListener('click', () => { pf.step = 0; show('profile'); renderStep(false); });
 
@@ -609,7 +654,7 @@ $('sf-save').addEventListener('click', async () => {
     });
   } catch { /* storage unavailable */ }
   toast(`${sf('saved')} ✓`);
-  try { await speak(sf('saved'), { lang: pf.lang }); } catch { /* ignore */ }
+  await talk(sf('saved'), pf.lang);
   if (document.getElementById('home')) show('home'); // home screen comes next
 });
 
@@ -620,6 +665,7 @@ const TILE_TXT = {
 };
 const tileTxt = (i) => (TILE_TXT[pf.lang] || TILE_TXT['en-IN'])[i];
 function updateTiles() {
+  if (!document.getElementById('t-contacts')) return; // summary tiles removed
   const okPhone = (p) => /^[6-9]\d{9}$/.test(p);
   const n = [okPhone($('c1-phone').value), okPhone($('c2-phone').value)].filter(Boolean).length;
   $('t-contacts').textContent = n;
