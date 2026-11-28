@@ -188,6 +188,67 @@ $('change-num').addEventListener('click', () => {
   $('phone').focus();
 });
 
+// ---------- Voice input for phone number and OTP ----------
+// Turns speech like "98765 43210", "nine eight seven…", "double five", "नौ आठ सात" into digits.
+const DIGIT_WORDS = {
+  zero: 0, oh: 0, o: 0, one: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  शून्य: 0, ज़ीरो: 0, जीरो: 0, एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, छह: 6, छः: 6, छे: 6, सात: 7, आठ: 8, नौ: 9,
+  shunya: 0, ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, che: 6, saat: 7, aath: 8, nau: 9,
+};
+const NATIVE_ZERO = [0x966, 0x9E6, 0xA66, 0xAE6, 0xBE6, 0xC66, 0xCE6, 0xD66]; // Deva, Beng, Guru, Gujr, Taml, Telu, Knda, Mlym
+function toAsciiDigits(t) {
+  return String(t).replace(/[०-९০-৯੦-੯૦-૯௦-௯౦-౯೦-೯൦-൯]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    const z = NATIVE_ZERO.find((b) => c >= b && c <= b + 9);
+    return String(c - z);
+  });
+}
+function spokenDigits(text) {
+  const words = toAsciiDigits(text).toLowerCase().replace(/[,.\-]/g, ' ').split(/\s+/).filter(Boolean);
+  let out = '';
+  let repeat = 1;
+  for (const w of words) {
+    if (w === 'double' || w === 'डबल') { repeat = 2; continue; }
+    if (w === 'triple' || w === 'ट्रिपल') { repeat = 3; continue; }
+    let d = '';
+    if (/^\d+$/.test(w)) d = w;
+    else if (w in DIGIT_WORDS) d = String(DIGIT_WORDS[w]);
+    if (d) { out += d.length === 1 ? d.repeat(repeat) : d; repeat = 1; }
+  }
+  return out;
+}
+
+async function voiceDigits(button, want) {
+  if (button.classList.contains('listening')) return '';
+  button.classList.add('listening');
+  try {
+    const heard = await listen({ lang: 'hi-IN' }); // understands Indian English and Hindi digits
+    return spokenDigits(heard).slice(0, want);
+  } catch (err) {
+    if (err?.code !== 'aborted') toast(err?.message || 'Could not hear you. Please type.');
+    return '';
+  } finally {
+    button.classList.remove('listening');
+  }
+}
+
+$('phone-mic').addEventListener('click', async () => {
+  const num = await voiceDigits($('phone-mic'), 12);
+  if (!num) return;
+  const ten = num.length > 10 ? num.slice(-10) : num; // drop a spoken 91 / 0 prefix
+  $('phone').value = ten;
+  $('phone-err').textContent = ten.length === 10 ? '' : `Heard ${ten.length} digits. Please say all 10.`;
+  if (/^[6-9]\d{9}$/.test(ten)) $('phone-form').requestSubmit();
+});
+
+$('otp-mic').addEventListener('click', async () => {
+  const c = await voiceDigits($('otp-mic'), 6);
+  if (!c) return;
+  boxes.forEach((b, i) => (b.value = c[i] || ''));
+  if (c.length === 6) $('otp-form').requestSubmit();
+  else $('otp-err').textContent = 'Please say all 6 digits';
+});
+
 // After login: next screen (built in the next step)
 async function goNext() {
   let settings = {};
@@ -210,17 +271,42 @@ const LANG_WORDS = [
   ['kn-IN', /kannada|ಕನ್ನಡ|कन्नड़/i], ['ml-IN', /malayalam|മലയാളം|मलयालम/i], ['gu-IN', /gujarati|ગુજરાતી|गुजराती/i],
   ['pa-IN', /punjabi|ਪੰਜਾਬੀ|पंजाबी/i],
 ];
-// Questions: Hindi and English written out; other languages fall back to English for now.
+// Questions and labels in each language. After a language is picked, everything switches to it.
 const Q = {
   lang: { 'en-IN': ['Which language do you speak?', 'Say it, or tap one below'] },
-  name: { 'en-IN': ["What's your name?", 'Say your name'], 'hi-IN': ['आपका नाम क्या है?', 'अपना नाम बोलिए'] },
-  age: { 'en-IN': ['How old are you?', 'Say your age'], 'hi-IN': ['आपकी उम्र कितनी है?', 'अपनी उम्र बोलिए'] },
+  name: {
+    'en-IN': ["What's your name?", 'Say your name'], 'hi-IN': ['आपका नाम क्या है?', 'अपना नाम बोलिए'],
+    'mr-IN': ['तुमचे नाव काय आहे?', 'तुमचे नाव सांगा'], 'bn-IN': ['আপনার নাম কী?', 'আপনার নাম বলুন'],
+    'ta-IN': ['உங்கள் பெயர் என்ன?', 'உங்கள் பெயரைச் சொல்லுங்கள்'], 'te-IN': ['మీ పేరు ఏమిటి?', 'మీ పేరు చెప్పండి'],
+    'kn-IN': ['ನಿಮ್ಮ ಹೆಸರು ಏನು?', 'ನಿಮ್ಮ ಹೆಸರು ಹೇಳಿ'], 'ml-IN': ['നിങ്ങളുടെ പേര് എന്താണ്?', 'നിങ്ങളുടെ പേര് പറയൂ'],
+    'gu-IN': ['તમારું નામ શું છે?', 'તમારું નામ બોલો'], 'pa-IN': ['ਤੁਹਾਡਾ ਨਾਮ ਕੀ ਹੈ?', 'ਆਪਣਾ ਨਾਮ ਦੱਸੋ'],
+  },
+  age: {
+    'en-IN': ['How old are you?', 'Say your age'], 'hi-IN': ['आपकी उम्र कितनी है?', 'अपनी उम्र बोलिए'],
+    'mr-IN': ['तुमचे वय किती आहे?', 'तुमचे वय सांगा'], 'bn-IN': ['আপনার বয়স কত?', 'আপনার বয়স বলুন'],
+    'ta-IN': ['உங்கள் வயது என்ன?', 'உங்கள் வயதைச் சொல்லுங்கள்'], 'te-IN': ['మీ వయస్సు ఎంత?', 'మీ వయస్సు చెప్పండి'],
+    'kn-IN': ['ನಿಮ್ಮ ವಯಸ್ಸು ಎಷ್ಟು?', 'ನಿಮ್ಮ ವಯಸ್ಸು ಹೇಳಿ'], 'ml-IN': ['നിങ്ങളുടെ പ്രായം എത്ര?', 'നിങ്ങളുടെ പ്രായം പറയൂ'],
+    'gu-IN': ['તમારી ઉંમર કેટલી છે?', 'તમારી ઉંમર બોલો'], 'pa-IN': ['ਤੁਹਾਡੀ ਉਮਰ ਕਿੰਨੀ ਹੈ?', 'ਆਪਣੀ ਉਮਰ ਦੱਸੋ'],
+  },
 };
+// next, back, save, tap-mic, listening, type-here, all-set, ok, years, setup-title
+const UI = {
+  'en-IN': ['Next', 'Back', 'Save', 'Tap the mic and speak', 'Listening…', 'Or type here', "You're all set", 'got it', 'years', 'Set up your profile'],
+  'hi-IN': ['आगे', 'पीछे', 'सेव करें', 'माइक दबाकर बोलिए', 'सुन रहे हैं…', 'या यहाँ लिखें', 'सब तैयार है', 'ठीक है', 'साल', 'अपनी प्रोफ़ाइल बनाएँ'],
+  'mr-IN': ['पुढे', 'मागे', 'सेव्ह करा', 'माइक दाबा आणि बोला', 'ऐकत आहे…', 'किंवा इथे टाइप करा', 'सर्व तयार आहे', 'ठीक आहे', 'वर्षे', 'तुमची प्रोफाइल बनवा'],
+  'bn-IN': ['পরবর্তী', 'পিছনে', 'সেভ করুন', 'মাইক টিপে বলুন', 'শুনছি…', 'অথবা এখানে লিখুন', 'সব তৈরি', 'ঠিক আছে', 'বছর', 'আপনার প্রোফাইল তৈরি করুন'],
+  'ta-IN': ['அடுத்து', 'பின்', 'சேமி', 'மைக்கை அழுத்திப் பேசுங்கள்', 'கேட்கிறேன்…', 'அல்லது இங்கே தட்டச்சு செய்யுங்கள்', 'எல்லாம் தயார்', 'சரி', 'வயது', 'உங்கள் சுயவிவரம்'],
+  'te-IN': ['తర్వాత', 'వెనుకకు', 'సేవ్ చేయండి', 'మైక్ నొక్కి మాట్లాడండి', 'వింటున్నాను…', 'లేదా ఇక్కడ టైప్ చేయండి', 'అంతా సిద్ధం', 'సరే', 'సంవత్సరాలు', 'మీ ప్రొఫైల్'],
+  'kn-IN': ['ಮುಂದೆ', 'ಹಿಂದೆ', 'ಉಳಿಸಿ', 'ಮೈಕ್ ಒತ್ತಿ ಮಾತನಾಡಿ', 'ಕೇಳುತ್ತಿದ್ದೇನೆ…', 'ಅಥವಾ ಇಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ', 'ಎಲ್ಲಾ ಸಿದ್ಧ', 'ಸರಿ', 'ವರ್ಷ', 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್'],
+  'ml-IN': ['അടുത്തത്', 'പിന്നോട്ട്', 'സേവ് ചെയ്യുക', 'മൈക്ക് അമർത്തി സംസാരിക്കൂ', 'കേൾക്കുന്നു…', 'അല്ലെങ്കിൽ ഇവിടെ ടൈപ്പ് ചെയ്യൂ', 'എല്ലാം തയ്യാർ', 'ശരി', 'വയസ്സ്', 'നിങ്ങളുടെ പ്രൊഫൈൽ'],
+  'gu-IN': ['આગળ', 'પાછળ', 'સેવ કરો', 'માઇક દબાવીને બોલો', 'સાંભળી રહ્યા છીએ…', 'અથવા અહીં લખો', 'બધું તૈયાર', 'બરાબર', 'વર્ષ', 'તમારી પ્રોફાઇલ'],
+  'pa-IN': ['ਅੱਗੇ', 'ਪਿੱਛੇ', 'ਸੇਵ ਕਰੋ', 'ਮਾਈਕ ਦਬਾ ਕੇ ਬੋਲੋ', 'ਸੁਣ ਰਹੇ ਹਾਂ…', 'ਜਾਂ ਇੱਥੇ ਲਿਖੋ', 'ਸਭ ਤਿਆਰ', 'ਠੀਕ ਹੈ', 'ਸਾਲ', 'ਆਪਣੀ ਪ੍ਰੋਫਾਈਲ'],
+};
+const ui = (i) => (UI[pf.lang] || UI['en-IN'])[i];
 const STEPS = ['lang', 'name', 'age'];
 const pf = { step: 0, lang: 'en-IN', name: '', age: '', busy: false };
 
 const qText = (key) => (Q[key][pf.lang] || Q[key]['en-IN']);
-const isHi = () => pf.lang === 'hi-IN';
 
 function startProfile(settings = {}) {
   pf.lang = settings.lang || pf.lang;
@@ -242,18 +328,20 @@ function renderStep(askAloud) {
   $('pf-langs').hidden = key !== 'lang';
   $('pf-answer').hidden = key === 'lang';
   $('pf-back').style.visibility = pf.step === 0 ? 'hidden' : 'visible';
-  $('pf-next').textContent = pf.step === STEPS.length - 1 ? (isHi() ? 'सेव करें' : 'Save') : (isHi() ? 'आगे' : 'Next');
+  $('pf-next').textContent = pf.step === STEPS.length - 1 ? ui(2) : ui(0);
+  $('pf-back').textContent = ui(1);
+  $('pf-kicker').textContent = key === 'lang' ? 'Set up your profile' : ui(9);
   document.querySelectorAll('.lang').forEach((b) => b.classList.toggle('on', b.dataset.lang === pf.lang));
   const input = $('pf-input');
   if (key === 'name') {
     input.value = pf.name; input.type = 'text'; input.inputMode = 'text'; input.autocomplete = 'given-name';
-    input.placeholder = isHi() ? 'या यहाँ लिखें' : 'Or type here'; $('pf-label').textContent = q;
+    input.placeholder = ui(5); $('pf-label').textContent = q;
   }
   if (key === 'age') {
     input.value = pf.age; input.type = 'text'; input.inputMode = 'numeric'; input.autocomplete = 'off';
-    input.placeholder = isHi() ? 'जैसे 28' : 'e.g. 28'; $('pf-label').textContent = q;
+    input.placeholder = '28'; $('pf-label').textContent = q;
   }
-  setStatus(isHi() ? 'माइक दबाकर बोलिए' : 'Tap the mic and speak');
+  setStatus(key === 'lang' ? 'Tap the mic and speak' : ui(3));
   if (askAloud) ask(q);
 }
 
@@ -264,8 +352,8 @@ async function ask(question) {
   try { await speak(question, { lang: speakLang() }); } catch { /* question is on screen */ }
   listenForAnswer();
 }
-// Voices for Hindi and English are reliable; for other languages read questions in English.
-const speakLang = () => (pf.lang === 'hi-IN' ? 'hi-IN' : 'en-IN');
+// Speak in the chosen language (the language question itself is in English).
+const speakLang = () => (STEPS[pf.step] === 'lang' ? 'en-IN' : pf.lang);
 // For the language question we listen in Hindi (handles "Hindi", "English", "Tamil"... spoken in Indian accents).
 const listenLang = () => (STEPS[pf.step] === 'lang' ? 'hi-IN' : pf.lang);
 
@@ -274,7 +362,7 @@ async function listenForAnswer() {
   pf.busy = true;
   const orb = $('pf-mic');
   orb.classList.add('listening');
-  setStatus(isHi() ? 'सुन रहे हैं…' : 'Listening…');
+  setStatus(STEPS[pf.step] === 'lang' ? 'Listening…' : ui(4));
   try {
     const heard = await listen({ lang: listenLang() });
     orb.classList.remove('listening');
@@ -282,7 +370,7 @@ async function listenForAnswer() {
   } catch (err) {
     orb.classList.remove('listening');
     if (err?.code !== 'aborted') {
-      setStatus(isHi() ? 'माइक दबाकर फिर बोलिए, या टाइप करें' : 'Tap the mic to try again, or type');
+      setStatus(STEPS[pf.step] === 'lang' ? 'Tap the mic to try again' : ui(3));
       if (err?.message && err.code !== 'no-speech') $('pf-err').textContent = err.message;
     }
   } finally {
@@ -304,16 +392,16 @@ function handleAnswer(text) {
   }
   if (key === 'name') {
     const name = cleanName(text);
-    if (!name) { $('pf-err').textContent = isHi() ? 'नाम समझ नहीं आया, फिर बोलिए' : 'Didn’t catch your name, try again'; return; }
+    if (!name) { $('pf-err').textContent = qText('name')[1]; return; }
     fill(name);
-    confirmAndNext(isHi() ? `${name}, ठीक है।` : `${name}, got it.`);
+    confirmAndNext(`${name}, ${ui(7)}.`);
     return;
   }
   if (key === 'age') {
     const age = extractAge(text);
-    if (!age) { $('pf-err').textContent = isHi() ? 'उम्र समझ नहीं आई, नंबर बोलिए' : 'Say your age as a number'; return; }
+    if (!age) { $('pf-err').textContent = qText('age')[1]; return; }
     fill(String(age));
-    confirmAndNext(isHi() ? `${age} साल।` : `${age} years.`);
+    confirmAndNext(`${age} ${ui(8)}.`);
   }
 }
 
@@ -324,14 +412,14 @@ function fill(v) {
 }
 
 async function confirmAndNext(line) {
-  try { await speak(line, { lang: speakLang() }); } catch { /* ignore */ }
+  try { await speak(line, { lang: pf.lang }); } catch { /* ignore */ }
   next();
 }
 
 function chooseLang(code, spoken) {
   pf.lang = code;
   document.querySelectorAll('.lang').forEach((b) => b.classList.toggle('on', b.dataset.lang === code));
-  if (spoken) confirmAndNext(code === 'hi-IN' ? 'हिंदी चुनी गई।' : `${LANGS[code]} selected.`);
+  if (spoken) confirmAndNext(`${LANGS[code]}, ${(UI[code] || UI['en-IN'])[7]}.`);
 }
 document.querySelectorAll('.lang').forEach((b) => b.addEventListener('click', () => { chooseLang(b.dataset.lang, false); }));
 
@@ -340,7 +428,8 @@ function cleanName(t) {
   let s = String(t).trim()
     .replace(/^(my name is|my name's|i am|i'm|this is|name is|it's|its)\s+/i, '')
     .replace(/^(mera|meraa)\s+(naam|nam)\s+/i, '').replace(/\s+(hai|he|h)$/i, '')
-    .replace(/^मेरा\s+नाम\s+/, '').replace(/\s+है$/, '').replace(/^मैं\s+/, '').replace(/\s+हूँ$|\s+हूं$/, '')
+    .replace(/^(मेरा|माझे|माझं)\s+(नाम|नाव)\s+/, '').replace(/^(আমার নাম|என் பெயர்|నా పేరు|ನನ್ನ ಹೆಸರು|എന്റെ പേര്|મારું નામ|ਮੇਰਾ ਨਾਮ)\s+/, '')
+    .replace(/\s+(आहे|আছে|ஆகும்|ఉంది|ಆಗಿದೆ|ആണ്|છે|ਹੈ)$/, '').replace(/\s+है$/, '').replace(/^मैं\s+/, '').replace(/\s+हूँ$|\s+हूं$/, '')
     .replace(/[.,!?।]/g, '').trim();
   s = s.split(/\s+/).slice(0, 3).join(' ');
   return s.replace(/\b\p{L}/gu, (c) => c.toUpperCase()).slice(0, 40);
@@ -356,6 +445,7 @@ const AGE_WORDS = {
   अड़तीस: 38, उनतालीस: 39, चालीस: 40, पैंतालीस: 45, पचास: 50, पचपन: 55, साठ: 60,
 };
 function extractAge(t) {
+  t = toAsciiDigits(t);
   const d = String(t).match(/\d{1,2}/);
   let n = d ? +d[0] : null;
   if (n == null) {
@@ -371,11 +461,11 @@ async function next() {
   const key = STEPS[pf.step];
   if (key === 'name') {
     pf.name = cleanName($('pf-input').value) || '';
-    if (!pf.name) { $('pf-err').textContent = isHi() ? 'अपना नाम बोलिए या लिखिए' : 'Please say or type your name'; return; }
+    if (!pf.name) { $('pf-err').textContent = qText('name')[1]; return; }
   }
   if (key === 'age') {
     const a = extractAge($('pf-input').value);
-    if (!a) { $('pf-err').textContent = isHi() ? 'सही उम्र बोलिए या लिखिए (15–80)' : 'Please say or type your age (15–80)'; return; }
+    if (!a) { $('pf-err').textContent = qText('age')[1] + ' (15–80)'; return; }
     pf.age = String(a);
     return finishProfile();
   }
@@ -389,7 +479,7 @@ $('pf-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.pr
 
 async function finishProfile() {
   try { await saveSettings({ lang: pf.lang, name: pf.name, age: Number(pf.age) }); } catch { /* storage unavailable */ }
-  $('done-title').textContent = isHi() ? `सब तैयार है, ${pf.name}!` : `You're all set, ${pf.name}!`;
+  $('done-title').textContent = `${ui(6)}, ${pf.name}!`;
   const card = $('done-card');
   card.innerHTML = '';
   [['Name', pf.name], ['Age', pf.age], ['Language', LANGS[pf.lang]]].forEach(([k, v]) => {
@@ -399,6 +489,6 @@ async function finishProfile() {
     card.append(row);
   });
   show('profile-done');
-  try { await speak(isHi() ? `सब तैयार है, ${pf.name}!` : `You're all set, ${pf.name}!`, { lang: speakLang() }); } catch { /* ignore */ }
+  try { await speak(`${ui(6)}, ${pf.name}!`, { lang: pf.lang }); } catch { /* ignore */ }
 }
 $('done-edit').addEventListener('click', () => { pf.step = 0; show('profile'); renderStep(false); });

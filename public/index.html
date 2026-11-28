@@ -69,9 +69,11 @@
 
       <form class="login" id="phone-form" novalidate>
         <label class="lbl" for="phone">Log in with your phone</label>
+        <p class="sub-hint" id="phone-hint">Type it, or tap the mic and say your number</p>
         <div class="phone-row">
           <span class="cc">+91</span>
-          <input id="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit mobile number">
+          <input id="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="Mobile number">
+          <button type="button" class="mic-sm" id="phone-mic" aria-label="Say your phone number"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button>
         </div>
         <p class="err" id="phone-err" role="alert"></p>
         <button type="submit" class="btn-main" id="send-otp">Send OTP</button>
@@ -87,6 +89,7 @@
           <input inputmode="numeric" maxlength="1" aria-label="Digit 5">
           <input inputmode="numeric" maxlength="1" aria-label="Digit 6">
         </div>
+        <button type="button" class="say-code" id="otp-mic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg><span>Say the code</span></button>
         <p class="demo" id="otp-demo" hidden></p>
         <p class="err" id="otp-err" role="alert"></p>
         <button type="submit" class="btn-main" id="verify-otp">Verify</button>

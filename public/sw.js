@@ -2,21 +2,21 @@
 // All paths are relative to this file, so it works at / (Docker) and under /<repo>/ (GitHub Pages).
 // Bump VERSION whenever app files change so phones pick up the new copy.
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `veloce-${VERSION}`;
 const FONT_CACHE = 'veloce-fonts';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './css/app.css',
-  './js/ui.js',
+  './css/veloce.css',
+  './js/app.js',
   './js/parser.js',
   './js/storage.js',
   './js/voice.js',
   './manifest.json',
-  './img/logo.svg',
-  './img/bg.jpg',
+  './img/mark.svg',
+  './img/intro-bg.jpg',
   './img/icon-192.png',
   './img/icon-512.png',
 ];
@@ -65,7 +65,7 @@ async function networkFirstPage(request) {
   const cache = await caches.open(CACHE);
   try {
     const res = await fetch(request);
-    if (res.ok && new URL(request.url).pathname.endsWith('/')) cache.put(scopeUrl('./'), res.clone());
+    if (res.ok) cache.put(request, res.clone());
     return res;
   } catch {
     return (await cache.match(request, { ignoreSearch: true }))
@@ -85,7 +85,8 @@ self.addEventListener('fetch', (event) => {
   // Voice and config always go to the network, and fail honestly when offline.
   if (sameOrigin && url.pathname.includes('/api/')) return;
 
-  if (sameOrigin && request.mode === 'navigate') {
+  // index.html is network-first (as a page or a direct fetch) so a new UI shows up on the next visit.
+  if (sameOrigin && (request.mode === 'navigate' || url.pathname.endsWith('/index.html'))) {
     event.respondWith(networkFirstPage(request));
   } else if (sameOrigin) {
     event.respondWith(staleWhileRevalidate(event, CACHE));

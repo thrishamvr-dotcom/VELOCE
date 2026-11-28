@@ -216,3 +216,17 @@ button { font: inherit; cursor: pointer; }
 .done-card span { color: var(--muted); }
 .done-card b { color: var(--navy-dk); }
 .done-wrap .btn-ghost { flex: 0 0 auto; width: 100%; max-width: 320px; }
+
+/* Voice input for phone number and OTP */
+.sub-hint { margin: -4px 0 0; font-size: 13.5px; color: var(--muted); }
+.mic-sm { width: 54px; border: 0; border-left: 1.5px solid #E1E6EC; background: #F1F4F8; display: flex; align-items: center; justify-content: center; }
+.mic-sm svg, .say-code svg { width: 24px; height: 24px; fill: none; stroke: var(--navy); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mic-sm.listening, .say-code.listening { background: #FDEBCF; animation: pulse2 1.2s ease-in-out infinite; }
+.mic-sm.listening svg, .say-code.listening svg { stroke: #A86412; }
+@keyframes pulse2 { 50% { box-shadow: inset 0 0 0 3px rgba(227,155,55,.5); } }
+.say-code { align-self: center; min-height: 46px; padding: 0 18px; display: flex; align-items: center; gap: 8px; border-radius: 999px; border: 1.5px solid #C3CBD6; background: #fff; color: var(--navy); font-weight: 700; font-size: 15px; }
+.mic-sm:focus-visible, .say-code:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.panel { overflow-x: hidden; }
+#phone { min-width: 0; }
+#pf-input::placeholder { font-size: 16px; font-weight: 500; color: #8A95A5; }
+.app, #opening { overflow: clip; }
