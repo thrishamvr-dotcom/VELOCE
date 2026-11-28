@@ -158,8 +158,90 @@
       <div class="done-tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></div>
       <h1 class="pf-q" id="done-title">You're all set</h1>
       <div class="done-card" id="done-card"></div>
+      <button type="button" class="btn-main" id="done-next">Continue</button>
       <button type="button" class="btn-ghost" id="done-edit">Edit</button>
     </div>
+  </section>
+
+  <!-- STEP 4: safety & vehicle -->
+  <section id="safety" class="screen" aria-labelledby="sf-title">
+    <header class="sf-top">
+      <div class="sf-head">
+        <h1 id="sf-title" class="sf-title" data-t="title"></h1>
+        <p class="sf-sub" data-t="sub"></p>
+      </div>
+      <img src="./img/mark.svg" alt="Veloce" class="sf-mark">
+    </header>
+    <div class="sf-body">
+      <div class="tiles" aria-live="polite">
+        <div class="tile">
+          <div class="t-lbl" data-t="ec"></div>
+          <div class="t-val"><b id="t-contacts">0</b><span>/ 2</span></div>
+          <div class="t-foot" id="t-contacts-foot"></div>
+        </div>
+        <div class="tile">
+          <div class="t-lbl" data-t="veh"></div>
+          <div class="t-val small"><b id="t-veh">—</b></div>
+          <div class="t-foot" id="t-ins-foot"></div>
+        </div>
+      </div>
+      <p class="sf-tip" data-t="tip"></p>
+
+      <div class="sf-card">
+        <h2 class="sf-h red"><span class="sf-ico red" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></span><span data-t="ec"></span></h2>
+        <div class="sf-sub2"><span data-t="c1"></span></div>
+        <div class="fld">
+            <label for="c1-name" data-t="name"></label>
+            <div class="fin"><input id="c1-name" type="text" inputmode="text" autocomplete="off">
+              <button type="button" class="fmic" data-for="c1-name" data-kind="name" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
+          </div>
+        <div class="fld">
+            <label for="c1-phone" data-t="phone"></label>
+            <div class="fin"><span class="cc">+91</span><input id="c1-phone" type="tel" inputmode="numeric" autocomplete="off" placeholder="98765 43210">
+              <button type="button" class="fmic" data-for="c1-phone" data-kind="phone" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
+          </div>
+        <div class="sf-sub2"><span data-t="c2"></span> <em data-t="opt"></em></div>
+        <div class="fld">
+            <label for="c2-name" data-t="name"></label>
+            <div class="fin"><input id="c2-name" type="text" inputmode="text" autocomplete="off">
+              <button type="button" class="fmic" data-for="c2-name" data-kind="name" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
+          </div>
+        <div class="fld">
+            <label for="c2-phone" data-t="phone"></label>
+            <div class="fin"><span class="cc">+91</span><input id="c2-phone" type="tel" inputmode="numeric" autocomplete="off" placeholder="98765 43210">
+              <button type="button" class="fmic" data-for="c2-phone" data-kind="phone" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
+          </div>
+      </div>
+
+      <div class="sf-card">
+        <h2 class="sf-h blue"><span class="sf-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6M14 7h3l3 6M6 14l3-6h4l2 6"/></svg></span><span data-t="veh"></span></h2>
+        <div class="fld">
+            <label for="veh" data-t="veh"></label>
+            <div class="fin"><input id="veh" type="text" inputmode="text" autocomplete="off">
+              <button type="button" class="fmic" data-for="veh" data-kind="vehicle" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
+          </div>
+      </div>
+
+      <div class="sf-card">
+        <h2 class="sf-h orange"><span class="sf-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><span data-t="ins"></span> <em data-t="opt"></em></h2>
+        <div class="fld">
+            <label for="ins-co" data-t="company"></label>
+            <div class="fin"><input id="ins-co" type="text" inputmode="text" autocomplete="off">
+              <button type="button" class="fmic" data-for="ins-co" data-kind="text" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
+          </div>
+        <div class="fld">
+            <label for="ins-no" data-t="policy"></label>
+            <div class="fin"><input id="ins-no" type="text" inputmode="text" autocomplete="off">
+              <button type="button" class="fmic" data-for="ins-no" data-kind="code" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
+          </div>
+        <div class="fld"><label for="ins-exp" data-t="expiry"></label><div class="fin"><input id="ins-exp" type="date"></div></div>
+      </div>
+      <p class="err" id="sf-err" role="alert"></p>
+    </div>
+    <footer class="pf-foot">
+      <button type="button" class="btn-ghost" id="sf-back" data-t="back"></button>
+      <button type="button" class="btn-main" id="sf-save" data-t="save"></button>
+    </footer>
   </section>
 
 </main>

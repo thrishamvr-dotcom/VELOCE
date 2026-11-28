@@ -2,7 +2,7 @@
 // All paths are relative to this file, so it works at / (Docker) and under /<repo>/ (GitHub Pages).
 // Bump VERSION whenever app files change so phones pick up the new copy.
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `veloce-${VERSION}`;
 const FONT_CACHE = 'veloce-fonts';
 

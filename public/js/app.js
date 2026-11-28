@@ -492,3 +492,157 @@ async function finishProfile() {
   try { await speak(`${ui(6)}, ${pf.name}!`, { lang: pf.lang }); } catch { /* ignore */ }
 }
 $('done-edit').addEventListener('click', () => { pf.step = 0; show('profile'); renderStep(false); });
+
+// ---------- STEP 4: safety & vehicle (2 emergency contacts, vehicle number, insurance) ----------
+// Keys: title, sub, tip, ec, c1, c2, opt, name, phone, veh, company, ins, policy, expiry, save, back, needC1, badPhone, badVeh, saved
+const SF_KEYS = ['title', 'sub', 'tip', 'ec', 'c1', 'c2', 'opt', 'name', 'phone', 'veh', 'company', 'ins', 'policy', 'expiry', 'save', 'back', 'needC1', 'badPhone', 'badVeh', 'saved'];
+const SF = {
+  'en-IN': ['Safety & vehicle', 'Needed for SOS and your income records', 'Tap a mic to fill any field by voice', 'Emergency contacts', 'Contact 1', 'Contact 2', '(optional)', 'Name', 'Phone number', 'Vehicle number', 'Insurance company', 'Insurance', 'Policy number', 'Expiry date', 'Save', 'Back', 'Add at least one emergency contact', 'Enter a valid 10-digit number', 'Check the vehicle number (e.g. KA 01 AB 1234)', 'Saved'],
+  'hi-IN': ['सुरक्षा और वाहन', 'SOS और कमाई के रिकॉर्ड के लिए ज़रूरी', 'किसी भी खाने को आवाज़ से भरने के लिए माइक दबाएँ', 'इमरजेंसी संपर्क', 'संपर्क 1', 'संपर्क 2', '(वैकल्पिक)', 'नाम', 'फ़ोन नंबर', 'गाड़ी नंबर', 'बीमा कंपनी', 'बीमा', 'पॉलिसी नंबर', 'समाप्ति तिथि', 'सेव करें', 'पीछे', 'कम से कम एक इमरजेंसी संपर्क जोड़ें', 'सही 10 अंकों का नंबर डालें', 'गाड़ी नंबर जाँचें (जैसे UP 32 AB 1234)', 'सेव हो गया'],
+  'mr-IN': ['सुरक्षा आणि वाहन', 'SOS आणि कमाईच्या नोंदीसाठी आवश्यक', 'आवाजाने भरण्यासाठी माइक दाबा', 'आपत्कालीन संपर्क', 'संपर्क 1', 'संपर्क 2', '(पर्यायी)', 'नाव', 'फोन नंबर', 'वाहन क्रमांक', 'विमा कंपनी', 'विमा', 'पॉलिसी क्रमांक', 'मुदत संपण्याची तारीख', 'सेव्ह करा', 'मागे', 'किमान एक आपत्कालीन संपर्क जोडा', 'योग्य 10 अंकी नंबर टाका', 'वाहन क्रमांक तपासा (उदा. MH 12 AB 1234)', 'सेव्ह झाले'],
+  'bn-IN': ['নিরাপত্তা ও গাড়ি', 'SOS ও আয়ের হিসাবের জন্য দরকার', 'কণ্ঠে পূরণ করতে মাইক টিপুন', 'জরুরি যোগাযোগ', 'যোগাযোগ ১', 'যোগাযোগ ২', '(ঐচ্ছিক)', 'নাম', 'ফোন নম্বর', 'গাড়ির নম্বর', 'বিমা কোম্পানি', 'বিমা', 'পলিসি নম্বর', 'মেয়াদ শেষের তারিখ', 'সেভ করুন', 'পিছনে', 'অন্তত একটি জরুরি যোগাযোগ দিন', 'সঠিক ১০ সংখ্যার নম্বর দিন', 'গাড়ির নম্বর দেখুন (যেমন WB 02 AB 1234)', 'সেভ হয়েছে'],
+  'ta-IN': ['பாதுகாப்பு & வாகனம்', 'SOS மற்றும் வருமான பதிவுகளுக்குத் தேவை', 'குரலால் நிரப்ப மைக்கை அழுத்தவும்', 'அவசர தொடர்புகள்', 'தொடர்பு 1', 'தொடர்பு 2', '(விருப்பம்)', 'பெயர்', 'தொலைபேசி எண்', 'வாகன எண்', 'காப்பீட்டு நிறுவனம்', 'காப்பீடு', 'பாலிசி எண்', 'காலாவதி தேதி', 'சேமி', 'பின்', 'குறைந்தது ஒரு அவசர தொடர்பைச் சேர்க்கவும்', 'சரியான 10 இலக்க எண்ணை உள்ளிடவும்', 'வாகன எண்ணைச் சரிபார்க்கவும் (எ.கா. TN 01 AB 1234)', 'சேமிக்கப்பட்டது'],
+  'te-IN': ['భద్రత & వాహనం', 'SOS మరియు ఆదాయ రికార్డుల కోసం అవసరం', 'వాయిస్‌తో నింపడానికి మైక్ నొక్కండి', 'అత్యవసర పరిచయాలు', 'పరిచయం 1', 'పరిచయం 2', '(ఐచ్ఛికం)', 'పేరు', 'ఫోన్ నంబర్', 'వాహన నంబర్', 'బీమా సంస్థ', 'బీమా', 'పాలసీ నంబర్', 'గడువు తేదీ', 'సేవ్ చేయండి', 'వెనుకకు', 'కనీసం ఒక అత్యవసర పరిచయాన్ని జోడించండి', 'సరైన 10 అంకెల నంబర్ ఇవ్వండి', 'వాహన నంబర్ చూడండి (ఉదా. TS 09 AB 1234)', 'సేవ్ అయింది'],
+  'kn-IN': ['ಸುರಕ್ಷತೆ ಮತ್ತು ವಾಹನ', 'SOS ಮತ್ತು ಆದಾಯ ದಾಖಲೆಗಳಿಗೆ ಬೇಕು', 'ಧ್ವನಿಯಿಂದ ತುಂಬಲು ಮೈಕ್ ಒತ್ತಿ', 'ತುರ್ತು ಸಂಪರ್ಕಗಳು', 'ಸಂಪರ್ಕ 1', 'ಸಂಪರ್ಕ 2', '(ಐಚ್ಛಿಕ)', 'ಹೆಸರು', 'ಫೋನ್ ಸಂಖ್ಯೆ', 'ವಾಹನ ಸಂಖ್ಯೆ', 'ವಿಮಾ ಕಂಪನಿ', 'ವಿಮೆ', 'ಪಾಲಿಸಿ ಸಂಖ್ಯೆ', 'ಮುಕ್ತಾಯ ದಿನಾಂಕ', 'ಉಳಿಸಿ', 'ಹಿಂದೆ', 'ಕನಿಷ್ಠ ಒಂದು ತುರ್ತು ಸಂಪರ್ಕ ಸೇರಿಸಿ', 'ಸರಿಯಾದ 10 ಅಂಕಿಯ ಸಂಖ್ಯೆ ನೀಡಿ', 'ವಾಹನ ಸಂಖ್ಯೆ ಪರಿಶೀಲಿಸಿ (ಉದಾ. KA 01 AB 1234)', 'ಉಳಿಸಲಾಗಿದೆ'],
+  'ml-IN': ['സുരക്ഷയും വാഹനവും', 'SOS-നും വരുമാന രേഖകൾക്കും ആവശ്യം', 'ശബ്ദത്തിൽ പൂരിപ്പിക്കാൻ മൈക്ക് അമർത്തുക', 'അടിയന്തര കോൺടാക്റ്റുകൾ', 'കോൺടാക്റ്റ് 1', 'കോൺടാക്റ്റ് 2', '(ഐച്ഛികം)', 'പേര്', 'ഫോൺ നമ്പർ', 'വാഹന നമ്പർ', 'ഇൻഷുറൻസ് കമ്പനി', 'ഇൻഷുറൻസ്', 'പോളിസി നമ്പർ', 'കാലാവധി തീയതി', 'സേവ് ചെയ്യുക', 'പിന്നോട്ട്', 'കുറഞ്ഞത് ഒരു അടിയന്തര കോൺടാക്റ്റ് ചേർക്കുക', 'ശരിയായ 10 അക്ക നമ്പർ നൽകുക', 'വാഹന നമ്പർ പരിശോധിക്കുക (ഉദാ. KL 07 AB 1234)', 'സേവ് ചെയ്തു'],
+  'gu-IN': ['સુરક્ષા અને વાહન', 'SOS અને કમાણીના રેકોર્ડ માટે જરૂરી', 'અવાજથી ભરવા માઇક દબાવો', 'ઇમરજન્સી સંપર્ક', 'સંપર્ક 1', 'સંપર્ક 2', '(વૈકલ્પિક)', 'નામ', 'ફોન નંબર', 'વાહન નંબર', 'વીમા કંપની', 'વીમો', 'પોલિસી નંબર', 'સમાપ્તિ તારીખ', 'સેવ કરો', 'પાછળ', 'ઓછામાં ઓછો એક ઇમરજન્સી સંપર્ક ઉમેરો', 'સાચો 10 અંકનો નંબર નાખો', 'વાહન નંબર તપાસો (દા.ત. GJ 01 AB 1234)', 'સેવ થયું'],
+  'pa-IN': ['ਸੁਰੱਖਿਆ ਅਤੇ ਵਾਹਨ', 'SOS ਅਤੇ ਕਮਾਈ ਦੇ ਰਿਕਾਰਡ ਲਈ ਜ਼ਰੂਰੀ', 'ਆਵਾਜ਼ ਨਾਲ ਭਰਨ ਲਈ ਮਾਈਕ ਦਬਾਓ', 'ਐਮਰਜੈਂਸੀ ਸੰਪਰਕ', 'ਸੰਪਰਕ 1', 'ਸੰਪਰਕ 2', '(ਵਿਕਲਪਿਕ)', 'ਨਾਮ', 'ਫ਼ੋਨ ਨੰਬਰ', 'ਵਾਹਨ ਨੰਬਰ', 'ਬੀਮਾ ਕੰਪਨੀ', 'ਬੀਮਾ', 'ਪਾਲਿਸੀ ਨੰਬਰ', 'ਮਿਆਦ ਖਤਮ ਹੋਣ ਦੀ ਮਿਤੀ', 'ਸੇਵ ਕਰੋ', 'ਪਿੱਛੇ', 'ਘੱਟੋ-ਘੱਟ ਇੱਕ ਐਮਰਜੈਂਸੀ ਸੰਪਰਕ ਜੋੜੋ', 'ਸਹੀ 10 ਅੰਕਾਂ ਦਾ ਨੰਬਰ ਦਿਓ', 'ਵਾਹਨ ਨੰਬਰ ਜਾਂਚੋ (ਜਿਵੇਂ PB 10 AB 1234)', 'ਸੇਵ ਹੋ ਗਿਆ'],
+};
+const sf = (key) => (SF[pf.lang] || SF['en-IN'])[SF_KEYS.indexOf(key)];
+
+async function startSafety() {
+  let s = {};
+  try { s = await getSettings(); } catch { /* ignore */ }
+  if (s.lang) pf.lang = s.lang;
+  document.querySelectorAll('#safety [data-t]').forEach((el) => { el.textContent = sf(el.dataset.t); });
+  const c = s.contacts || [];
+  $('c1-name').value = c[0]?.name || '';
+  $('c1-phone').value = (c[0]?.phone || '').replace(/^\+91/, '');
+  $('c2-name').value = c[1]?.name || '';
+  $('c2-phone').value = (c[1]?.phone || '').replace(/^\+91/, '');
+  $('veh').value = s.vehicleNo || '';
+  $('veh').placeholder = (sf('badVeh').match(/[A-Z]{2} \d{2} [A-Z]{2} \d{4}/) || ['KA 01 AB 1234'])[0];
+  $('ins-co').value = s.insurance?.company || '';
+  $('ins-no').value = s.insurance?.policy || '';
+  $('ins-exp').value = s.insurance?.expiry || '';
+  $('sf-err').textContent = '';
+  updateTiles();
+  show('safety');
+}
+
+$('done-next').addEventListener('click', startSafety);
+$('sf-back').addEventListener('click', () => show('profile-done'));
+
+// Vehicle numbers: "KA 01 AB 1234", "k a zero one a b one two three four", BH series "22 BH 1234 AA"
+const LETTER_WORDS = { ay: 'A', bee: 'B', be: 'B', see: 'C', cee: 'C', dee: 'D', ee: 'E', ef: 'F', jee: 'G', ji: 'G', aitch: 'H', eye: 'I', jay: 'J', kay: 'K', el: 'L', em: 'M', en: 'N', pee: 'P', cue: 'Q', queue: 'Q', are: 'R', ar: 'R', es: 'S', tee: 'T', you: 'U', vee: 'V', ex: 'X', why: 'Y', zed: 'Z', zee: 'Z' };
+function spokenCode(text) {
+  const words = toAsciiDigits(text).toLowerCase().replace(/[,.\-]/g, ' ').split(/\s+/).filter(Boolean);
+  return words.map((w) => (w in DIGIT_WORDS ? String(DIGIT_WORDS[w]) : (LETTER_WORDS[w] || w))).join('').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+function formatVehicle(raw) {
+  const s = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  let m = s.match(/^([A-Z]{2})(\d{1,2})([A-Z]{0,3})(\d{1,4})$/);
+  if (m) return [m[1], m[2].padStart(2, '0'), m[3], m[4]].filter(Boolean).join(' ');
+  m = s.match(/^(\d{2})(BH)(\d{4})([A-Z]{1,2})$/);
+  if (m) return `${m[1]} BH ${m[3]} ${m[4]}`;
+  return null;
+}
+
+// One mic per field
+document.querySelectorAll('.fmic').forEach((btn) => btn.addEventListener('click', async () => {
+  if (btn.classList.contains('listening')) return;
+  const input = $(btn.dataset.for);
+  const kind = btn.dataset.kind;
+  btn.classList.add('listening');
+  try {
+    const lang = kind === 'vehicle' || kind === 'code' ? 'en-IN' : pf.lang;
+    const heard = await listen({ lang });
+    let v = heard;
+    if (kind === 'name') v = cleanName(heard);
+    else if (kind === 'phone') { const d = spokenDigits(heard); v = d.length > 10 ? d.slice(-10) : d; }
+    else if (kind === 'vehicle') v = formatVehicle(spokenCode(heard)) || spokenCode(heard);
+    else if (kind === 'code') v = spokenCode(heard);
+    else v = String(heard).trim();
+    input.value = v;
+    input.classList.remove('filled'); void input.offsetWidth; input.classList.add('filled');
+    input.closest('.fin').classList.remove('bad');
+    updateTiles();
+  } catch (err) {
+    if (err?.code !== 'aborted') toast(err?.message || 'Could not hear you. Please type.');
+  } finally {
+    btn.classList.remove('listening');
+  }
+}));
+
+['c1-phone', 'c2-phone'].forEach((id) => $(id).addEventListener('input', (e) => {
+  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
+}));
+$('veh').addEventListener('blur', () => { const f = formatVehicle($('veh').value); if (f) $('veh').value = f; });
+
+$('sf-save').addEventListener('click', async () => {
+  const err = $('sf-err');
+  document.querySelectorAll('#safety .fin').forEach((f) => f.classList.remove('bad'));
+  const bad = (id, msg) => { $(id).closest('.fin').classList.add('bad'); err.textContent = msg; $(id).focus(); };
+  const okPhone = (p) => /^[6-9]\d{9}$/.test(p);
+
+  const c1 = { name: cleanName($('c1-name').value), phone: $('c1-phone').value };
+  const c2 = { name: cleanName($('c2-name').value), phone: $('c2-phone').value };
+  if (!c1.name) return bad('c1-name', sf('needC1'));
+  if (!okPhone(c1.phone)) return bad('c1-phone', sf('badPhone'));
+  if ((c2.name || c2.phone) && !okPhone(c2.phone)) return bad('c2-phone', sf('badPhone'));
+  const vehRaw = $('veh').value.trim();
+  const veh = vehRaw ? formatVehicle(vehRaw) : '';
+  if (vehRaw && !veh) return bad('veh', sf('badVeh'));
+  err.textContent = '';
+
+  const contacts = [{ name: c1.name, phone: '+91' + c1.phone }];
+  if (c2.phone) contacts.push({ name: c2.name || 'Contact 2', phone: '+91' + c2.phone });
+  const insurance = {
+    company: $('ins-co').value.trim(),
+    policy: $('ins-no').value.trim().toUpperCase(),
+    expiry: $('ins-exp').value,
+  };
+  try {
+    await saveSettings({
+      contacts, vehicleNo: veh || '', insurance,
+      contactName: contacts[0].name, contactPhone: contacts[0].phone, // used by SOS
+    });
+  } catch { /* storage unavailable */ }
+  toast(`${sf('saved')} ✓`);
+  try { await speak(sf('saved'), { lang: pf.lang }); } catch { /* ignore */ }
+  if (document.getElementById('home')) show('home'); // home screen comes next
+});
+
+// Live summary tiles at the top of the safety screen
+const TILE_TXT = {
+  'en-IN': ['added', 'Add your vehicle', 'Insured till', 'No insurance added'],
+  'hi-IN': ['जोड़े गए', 'गाड़ी नंबर जोड़ें', 'बीमा वैध:', 'बीमा नहीं जोड़ा'],
+};
+const tileTxt = (i) => (TILE_TXT[pf.lang] || TILE_TXT['en-IN'])[i];
+function updateTiles() {
+  const okPhone = (p) => /^[6-9]\d{9}$/.test(p);
+  const n = [okPhone($('c1-phone').value), okPhone($('c2-phone').value)].filter(Boolean).length;
+  $('t-contacts').textContent = n;
+  const cf = $('t-contacts-foot');
+  cf.textContent = n ? `${n} ${tileTxt(0)}` : sf('needC1');
+  cf.classList.toggle('ok', n > 0);
+  const veh = formatVehicle($('veh').value);
+  $('t-veh').textContent = veh || '—';
+  const exp = $('ins-exp').value;
+  const f = $('t-ins-foot');
+  if (exp) {
+    const d = new Date(exp + 'T00:00:00');
+    f.textContent = `${tileTxt(2)} ${d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}`;
+    f.classList.toggle('ok', d > new Date());
+  } else { f.textContent = veh ? tileTxt(3) : tileTxt(1); f.classList.remove('ok'); }
+}
+['c1-phone', 'c2-phone', 'veh', 'ins-exp'].forEach((id) => {
+  $(id).addEventListener('input', updateTiles);
+  $(id).addEventListener('change', updateTiles);
+});
+document.querySelectorAll('#safety .fmic').forEach((b) => b.addEventListener('click', () => setTimeout(updateTiles, 50)));
+// Clear the error as soon as the rider fixes a field
+document.querySelectorAll('#safety .fin input').forEach((inp) => inp.addEventListener('input', () => {
+  inp.closest('.fin').classList.remove('bad');
+  $('sf-err').textContent = '';
+}));
