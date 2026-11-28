@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Veloce dev harness</title>
+  <style>
+    body { background: #0B1633; color: #fff; font: 16px system-ui, sans-serif; max-width: 480px; margin: 0 auto; padding: 16px; }
+    input, button, select { font: inherit; min-height: 44px; border-radius: 8px; border: 1px solid #1B2F5E; }
+    input { width: 100%; box-sizing: border-box; padding: 0 12px; background: #13234a; color: #fff; }
+    button { background: #1B2F5E; color: #fff; padding: 0 14px; margin: 6px 6px 0 0; cursor: pointer; }
+    pre { background: #13234a; padding: 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; }
+    h1 { font-size: 20px; } .note { color: #f5b942; }
+  </style>
+</head>
+<body>
+  <h1>Veloce module test page</h1>
+  <p class="note">Developer page only. The real UI is index.html.</p>
+
+  <input id="text" placeholder="Type e.g. Swiggy order 45 rupaye" value="Swiggy order 45 rupaye">
+  <div>
+    <button id="parse">Parse</button>
+    <button id="save">Parse + save</button>
+    <button id="today">getToday()</button>
+    <button id="settings">getSettings()</button>
+    <button id="saveSettings">saveSettings({name:'Test'})</button>
+  </div>
+  <div id="voice-controls">
+    <select id="lang"><option value="hi-IN">hi-IN</option><option value="en-IN">en-IN</option></select>
+    <button id="listen">listen()</button>
+    <button id="speak">speak(text)</button>
+  </div>
+  <pre id="out">Ready.</pre>
+
+  <script type="module">
+    import { parseIntent, parseEntry } from './js/parser.js';
+    import { addEntry, getToday, getSettings, saveSettings } from './js/storage.js';
+
+    const $ = (id) => document.getElementById(id);
+    const show = (label, value) => { $('out').textContent = label + '\n' + JSON.stringify(value, null, 2); };
+    const fail = (label, err) => { $('out').textContent = label + ' FAILED\n' + (err?.code ? `[${err.code}] ` : '') + (err?.message || err); };
+    const run = (label, fn) => fn().then((v) => show(label, v), (e) => fail(label, e));
+    const text = () => $('text').value;
+
+    $('parse').onclick = () => show('parse', { intent: parseIntent(text()), entry: parseEntry(text()) });
+    $('save').onclick = () => run('addEntry', async () => {
+      const entry = parseEntry(text());
+      if (!entry) throw new Error('Could not parse an entry from that text');
+      return addEntry({ ...entry, text: text() });
+    });
+    $('today').onclick = () => run('getToday', getToday);
+    $('settings').onclick = () => run('getSettings', getSettings);
+    $('saveSettings').onclick = () => run('saveSettings', () => saveSettings({ name: 'Test' }));
+
+    // voice.js is optional here so this page still works before it exists.
+    import('./js/voice.js').then(({ listen, speak }) => {
+      $('listen').onclick = () => run('listen', async () => {
+        const heard = await listen({ lang: $('lang').value });
+        $('text').value = heard;
+        return { heard, intent: parseIntent(heard), entry: parseEntry(heard) };
+      });
+      $('speak').onclick = () => run('speak', async () => { await speak(text(), { lang: $('lang').value }); return 'done'; });
+    }).catch(() => { $('voice-controls').hidden = true; });
+
+    // Self-test: open dev.html?selftest to run storage in a real browser and print the result.
+    if (location.search.includes('selftest')) {
+      (async () => {
+        const saved = await addEntry(parseEntry('petrol do sau rupaye'));
+        await addEntry(parseEntry('Swiggy order 45 rupaye'));
+        await saveSettings({ name: 'Selftest' });
+        const today = await getToday();
+        const settings = await getSettings();
+        document.title = 'SELFTEST OK';
+        show('selftest', { saved, today: { ...today, entries: today.entries.length }, settingsName: settings.name });
+      })().catch((e) => { document.title = 'SELFTEST FAIL'; fail('selftest', e); });
+    }
+  </script>
+</body>
+</html>
