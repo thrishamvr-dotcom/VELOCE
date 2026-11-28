@@ -3,225 +3,163 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#05070B">
+  <meta name="theme-color" content="#EEF1F5">
   <meta name="description" content="Veloce: log your earnings by voice while you ride.">
   <title>Veloce</title>
   <link rel="manifest" href="./manifest.json">
-  <link rel="icon" href="./img/icon-192.png">
-  <link rel="apple-touch-icon" href="./img/icon-192.png">
+  <link rel="icon" href="./img/mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/app.css">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Noto+Sans:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;600;700&family=Noto+Sans+Bengali:wght@700&family=Noto+Sans+Tamil:wght@700&family=Noto+Sans+Telugu:wght@700&family=Noto+Sans+Kannada:wght@700&family=Noto+Sans+Malayalam:wght@700&family=Noto+Sans+Gujarati:wght@700&family=Noto+Sans+Gurmukhi:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/veloce.css">
 </head>
 <body>
-<div class="bg" aria-hidden="true"></div>
+<main class="app" id="app">
 
-<main class="app">
+  <!-- STEP 1: Opening screen -->
+  <section id="opening" class="screen active" aria-label="Veloce">
+    <div class="photo" aria-hidden="true"></div>
+    <div class="speed" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
-  <!-- ============ SPLASH ============ -->
-  <section id="splash" class="screen active" aria-label="Veloce">
-    <div class="splash-center">
-      <div class="logo-wrap">
-        <img class="logo" src="./img/logo.svg" alt="Veloce logo" width="260" height="98">
-        <div class="sheen" aria-hidden="true"></div>
+    <div class="brand-pos" id="brand-pos">
+    <div class="brand3d">
+      <div class="mark-wrap">
+        <svg class="mark" viewBox="0 0 1420 680" role="img" aria-label="Veloce logo">
+<defs><linearGradient id="nv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3C6E9E"/><stop offset=".5" stop-color="#1F4C78"/><stop offset="1" stop-color="#143554"/></linearGradient>
+<linearGradient id="sv" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".35" stop-color="#D5DBE3"/><stop offset=".6" stop-color="#8A95A5"/><stop offset="1" stop-color="#C4CCD6"/></linearGradient></defs>
+<g class="m-body"><path fill="url(#nv)" fill-rule="evenodd" d="M1026.5,642.4C1005.9,638.2 977.3,626.6 967.8,618.5C965.8,616.8 959.9,613.2 954.8,610.5C949.7,607.9 943.7,604.5 941.5,603.0C939.3,601.5 933.7,598.3 929.0,595.7C924.3,593.1 916.7,588.6 912.0,585.6C907.3,582.6 899.7,578.0 895.0,575.5C890.3,572.9 882.9,568.4 878.5,565.5C874.1,562.6 868.5,559.6 866.0,559.0C863.5,558.3 860.4,557.0 859.0,556.0C854.5,552.9 813.6,532.9 808.5,531.3C805.8,530.5 801.0,528.5 798.0,527.0C791.6,523.8 759.2,515.6 744.6,513.4C739.0,512.6 730.6,511.0 725.7,509.8C715.5,507.5 705.7,507.8 687.5,511.1C670.5,514.2 632.0,525.8 624.4,530.1C607.5,539.7 586.0,558.6 568.7,579.0C554.2,596.2 535.1,612.9 523.0,619.0C509.5,625.9 507.3,626.9 498.5,629.8C481.7,635.3 473.2,636.9 456.5,637.3C450.1,637.4 425.6,633.8 421.1,632.1C418.6,631.0 413.3,629.9 409.5,629.5C391.9,627.8 378.5,620.9 364.0,606.2C355.2,597.2 346.2,589.4 340.5,585.8C333.3,581.2 322.5,567.3 320.0,559.3C319.3,557.2 317.5,553.4 315.9,550.9C313.8,547.6 313.0,545.1 313.0,541.9C313.0,535.3 304.6,519.5 296.5,510.9C293.1,507.2 290.0,503.0 289.6,501.5C289.2,500.0 287.1,495.8 284.9,492.2C282.8,488.6 280.1,483.1 278.9,480.1C277.8,477.0 275.6,472.2 274.0,469.5C272.4,466.7 270.7,462.7 270.1,460.5C268.4,453.4 264.5,445.2 260.8,441.2C258.8,439.0 256.7,435.6 256.0,433.5C255.3,431.4 253.5,427.7 252.0,425.1C246.3,415.6 238.2,401.4 236.3,397.5C231.4,387.7 225.0,376.0 221.7,370.6C219.6,367.3 218.0,363.6 218.0,362.4C218.0,361.1 216.2,358.0 213.9,355.4C207.5,348.0 205.1,343.9 204.1,338.5C202.6,330.7 197.7,319.0 193.8,313.9C191.9,311.3 187.3,303.5 183.5,296.4C179.8,289.3 175.9,282.3 174.9,280.9C171.8,276.5 160.1,253.1 159.0,249.1C158.5,247.0 156.7,243.6 155.1,241.7C153.5,239.7 151.7,235.9 151.1,233.3C150.4,230.7 146.1,222.2 141.5,214.5C136.9,206.8 132.2,198.1 131.1,195.2C128.2,187.8 124.7,181.2 117.3,168.6C113.8,162.7 110.0,155.6 109.0,153.0C108.0,150.4 105.6,145.8 103.7,142.9C101.8,139.9 98.6,133.7 96.5,129.0C94.5,124.3 91.7,118.2 90.5,115.3C89.2,112.4 86.8,108.1 85.2,105.8C80.9,99.5 74.9,87.2 69.5,73.5C66.9,66.9 63.9,59.8 62.9,57.8C60.3,52.7 60.5,49.4 63.4,47.5C66.0,45.8 83.9,43.5 87.5,44.4C88.7,44.7 105.3,45.2 124.6,45.5C188.4,46.6 197.8,47.7 223.3,57.3C232.2,60.7 238.1,64.0 250.9,72.4C283.9,94.2 306.2,121.5 327.0,165.5C330.8,173.8 334.6,181.6 335.4,183.0C337.5,186.8 361.5,232.7 369.1,247.5C372.7,254.7 380.5,269.7 386.2,281.0C404.5,316.8 413.1,333.3 417.0,340.0C419.0,343.6 427.3,359.7 435.4,375.9C451.2,407.8 451.4,408.0 454.1,408.0C457.7,408.0 460.4,403.3 486.2,351.5C493.8,336.1 501.0,321.7 502.2,319.5C503.4,317.3 508.9,306.5 514.5,295.5C520.1,284.5 528.4,268.5 532.9,260.0C547.0,233.7 549.0,229.7 552.1,222.5C553.8,218.7 556.8,212.8 558.9,209.5C561.0,206.2 565.1,199.0 568.0,193.5C578.0,174.8 589.6,158.0 607.8,136.3C641.8,95.4 699.1,63.2 760.0,50.5C784.4,45.4 830.4,43.7 852.5,47.0C856.4,47.6 863.0,48.5 867.2,49.0C871.4,49.5 876.6,50.8 878.7,51.8C880.8,52.9 884.8,54.0 887.5,54.3C890.2,54.6 894.5,55.8 897.0,56.9C899.5,58.0 903.4,59.0 905.7,59.0C912.9,59.0 937.7,66.3 943.0,69.9C944.4,70.9 949.1,73.4 953.5,75.6C957.9,77.7 963.2,80.7 965.3,82.2C967.4,83.7 970.5,85.2 972.2,85.5C979.7,87.2 994.0,96.2 1004.2,105.7C1007.3,108.6 1010.4,111.0 1011.1,111.0C1011.7,111.0 1014.4,113.1 1017.0,115.7C1019.6,118.4 1025.0,123.2 1029.1,126.5C1043.0,137.8 1057.5,154.0 1073.1,175.8C1082.6,189.1 1104.6,235.1 1110.5,254.0C1115.5,270.1 1116.0,275.4 1113.0,279.3C1108.6,284.9 1103.5,285.2 1008.5,285.5C931.8,285.7 922.1,286.2 912.8,290.2C904.2,293.9 895.6,306.7 894.4,317.9C893.1,328.5 899.0,352.7 905.5,363.4C915.6,380.2 936.1,394.2 971.6,408.6C979.3,411.7 990.5,416.2 996.5,418.7C1034.6,434.2 1070.1,445.0 1092.5,448.0C1096.9,448.6 1102.0,449.4 1104.0,449.9C1105.9,450.4 1110.4,451.1 1114.0,451.5C1123.1,452.4 1131.6,454.9 1133.7,457.2C1135.9,459.6 1136.2,479.9 1134.2,491.0C1133.6,494.6 1132.4,503.6 1131.5,511.0C1130.6,518.4 1128.5,530.6 1126.9,538.0C1125.2,545.4 1123.4,553.8 1122.8,556.5C1119.9,570.0 1107.4,597.2 1097.4,611.5C1087.8,625.3 1080.7,631.2 1067.7,636.3C1052.6,642.3 1037.2,644.5 1026.5,642.4Z  M1049.9,584.7C1058.7,578.8 1066.3,561.0 1073.0,530.3C1076.4,514.8 1076.6,508.0 1074.0,504.7C1071.5,501.6 1060.3,495.6 1055.0,494.6C1044.2,492.6 979.3,471.1 968.5,466.1C938.0,451.7 932.0,449.0 931.4,449.0C929.9,449.0 916.3,442.4 903.0,435.3C877.4,421.5 843.7,400.1 831.0,389.6C828.0,387.1 823.2,383.3 820.5,381.2C797.0,363.0 779.7,321.0 784.0,292.5C787.6,268.4 804.4,246.1 824.9,238.0C836.9,233.3 846.4,232.8 902.5,233.6C965.1,234.5 961.3,234.4 983.5,236.0C1004.2,237.4 1015.5,236.8 1021.1,234.0C1023.5,232.7 1026.9,232.0 1030.4,232.0C1043.3,232.0 1046.4,224.8 1038.5,213.4C1036.6,210.7 1032.5,204.7 1029.4,200.1C1017.1,181.5 999.8,164.0 982.0,152.0C980.1,150.7 976.5,147.8 974.0,145.5C966.9,139.1 947.4,127.0 943.9,127.0C943.3,127.0 936.0,123.8 927.7,119.9C893.3,103.7 863.9,98.4 815.5,99.6C773.7,100.6 751.9,105.7 716.5,123.0C698.2,131.9 686.6,139.5 666.3,155.7C641.8,175.3 624.5,200.3 595.0,258.5C591.4,265.6 584.6,278.2 580.0,286.5C575.4,294.8 562.1,320.4 550.5,343.5C505.7,432.6 495.6,450.6 484.7,461.8C476.2,470.5 474.3,471.6 462.5,474.6C452.5,477.2 444.5,476.4 433.9,471.8C428.6,469.6 412.8,454.1 411.5,450.0C411.1,448.6 409.5,445.7 408.0,443.5C403.4,436.6 390.9,413.2 388.0,406.2C386.5,402.5 383.7,396.4 381.7,392.5C379.8,388.6 376.1,381.2 373.5,376.0C370.9,370.8 367.7,365.0 366.3,363.1C364.9,361.3 361.4,355.2 358.5,349.6C344.6,322.6 338.2,309.5 334.5,300.9C329.4,288.9 321.6,273.8 317.9,268.7C316.3,266.5 315.0,264.3 315.0,263.8C315.0,263.3 313.7,261.0 312.2,258.7C310.6,256.4 308.3,251.9 307.1,248.8C305.8,245.6 303.4,240.9 301.8,238.3C297.9,232.3 283.8,204.6 278.1,192.0C267.9,169.6 265.8,165.4 263.5,163.0C262.2,161.6 259.1,157.7 256.7,154.2C243.9,135.8 220.8,116.6 204.2,110.6C200.2,109.2 195.7,107.4 194.1,106.6C192.6,105.8 188.2,104.6 184.4,104.0C180.6,103.3 173.6,101.9 168.8,100.9C154.9,97.8 151.2,100.7 154.4,112.3C156.6,120.2 169.6,148.5 181.0,170.0C185.8,179.1 197.5,201.8 207.0,220.5C216.5,239.2 232.3,269.6 242.0,288.0C251.8,306.4 273.1,347.6 289.5,379.5C305.9,411.4 325.2,449.0 332.5,463.0C339.8,477.0 349.8,496.6 354.8,506.5C375.0,546.7 391.0,564.3 417.4,575.9C441.6,586.5 467.3,584.9 494.5,571.2C510.5,563.2 517.8,556.3 550.1,519.3C566.1,500.9 585.4,486.8 609.8,475.6C637.3,463.1 654.4,458.8 686.5,456.6C708.0,455.1 743.3,455.8 750.0,457.9C751.9,458.5 755.1,459.0 757.1,459.0C762.8,459.0 781.6,464.2 807.6,472.8C844.4,485.2 854.7,489.9 894.5,513.0C902.8,517.8 915.5,524.9 922.7,528.8C930.0,532.8 947.8,543.1 962.4,551.9C987.8,567.2 1013.4,580.3 1027.7,585.5C1036.7,588.8 1044.1,588.5 1049.9,584.7Z "/></g>
+<path class="m-blade" fill="url(#sv)" stroke="#5E6B7C" stroke-width="3" d="M564,472 C592,360 660,220 764,164 L856,140 L838,198 C768,224 684,316 600,452 Z "/>
+<path class="m-wave w1" fill="url(#sv)" stroke="#5E6B7C" stroke-width="3" d="M1192,336 Q1240,402 1200,472 Q1222,402 1192,336 Z"/>
+<path class="m-wave w2" fill="url(#nv)" d="M1225.5,529.8C1218.6,526.0 1214.8,519.4 1214.7,511.0C1214.7,504.4 1216.2,501.2 1227.0,485.1C1236.7,470.6 1237.8,468.3 1242.8,453.5C1249.3,434.1 1250.5,427.0 1250.5,407.0C1250.5,387.4 1249.0,377.2 1244.1,363.6C1242.4,359.1 1239.9,351.9 1238.3,347.5C1236.5,342.3 1233.1,335.9 1228.5,329.2C1214.8,309.1 1215.5,310.4 1215.5,302.5C1215.5,282.0 1238.6,277.1 1253.4,294.4C1258.2,300.0 1267.3,314.8 1270.4,322.0C1271.5,324.5 1273.8,329.9 1275.5,334.0C1284.8,355.5 1291.5,386.9 1291.5,408.5C1291.4,437.7 1286.9,457.6 1273.3,488.0C1261.8,513.5 1252.1,526.1 1241.1,529.8C1236.8,531.3 1228.1,531.3 1225.5,529.8Z"/>
+<path class="m-wave w3" fill="url(#nv)" d="M1278.7,592.8C1267.7,589.8 1261.4,573.0 1267.2,562.3C1268.5,560.0 1272.2,554.6 1275.5,550.3C1307.8,508.0 1325.4,458.3 1325.3,409.5C1325.3,358.2 1309.7,307.7 1282.1,269.5C1265.6,246.6 1263.5,234.8 1274.3,225.3C1281.0,219.4 1289.1,219.9 1300.3,226.7C1311.9,233.8 1333.7,266.6 1342.0,289.5C1343.8,294.4 1346.4,301.0 1347.7,304.0C1350.9,311.0 1362.6,346.6 1363.9,353.4C1369.1,378.7 1369.2,432.3 1364.1,461.0C1360.5,481.6 1346.6,520.5 1335.9,539.6C1328.1,553.5 1308.0,581.2 1300.9,587.7C1295.8,592.4 1285.6,594.7 1278.7,592.8Z "/>
+</svg>
       </div>
-      <div class="wordmark" aria-label="VELOCE">
-        <span style="--d:1.3s">V</span><span style="--d:1.4s">E</span><span style="--d:1.5s">L</span><span style="--d:1.6s">O</span><span style="--d:1.7s">C</span><span style="--d:1.8s">E</span>
-      </div>
-      <div class="tagline">
-        <div class="hi">बोलो · कमाओ · सुरक्षित चलो</div>
-        <div class="en">Speak. Earn. Ride safe.</div>
-      </div>
+
+      <h1 class="word" aria-label="VELOCE">
+        <span class="l navy" data-c="V" style="--i:0">V</span><span class="l navy" data-c="E" style="--i:1">E</span><span class="l navy" data-c="L" style="--i:2">L</span><span class="l navy" data-c="O" style="--i:3">O</span><span class="l silver" data-c="C" style="--i:4">C</span><span class="l silver" data-c="E" style="--i:5">E</span>
+        <span class="shine" aria-hidden="true"></span>
+      </h1>
+      <div class="rule" aria-hidden="true"></div>
     </div>
-    <div class="loader" aria-hidden="true"><div></div></div>
-  </section>
-
-  <!-- ============ SETUP ============ -->
-  <section id="setup" class="screen" aria-labelledby="setup-title">
-    <header class="top">
-      <img src="./img/logo.svg" alt="" class="logo-sm">
-      <span class="brand">VELOCE</span>
-    </header>
-    <div class="scroll">
-      <h1 id="setup-title" class="h1">शुरू करें <span class="sub">Let's set up</span></h1>
-
-      <div class="card">
-        <div class="label">भाषा · Language</div>
-        <div class="seg" role="group" aria-label="Language">
-          <button type="button" class="seg-btn on" data-lang="hi-IN">हिंदी</button>
-          <button type="button" class="seg-btn" data-lang="en-IN">English</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <label class="label" for="name">आपका नाम · Your name</label>
-        <input id="name" class="input" autocomplete="name" placeholder="e.g. Ravi">
-      </div>
-
-      <div class="card">
-        <div class="label">किस ऐप पर काम करते हैं? · Platforms</div>
-        <div class="chips" id="platforms">
-          <button type="button" class="chip" data-p="Swiggy">Swiggy</button>
-          <button type="button" class="chip" data-p="Zomato">Zomato</button>
-          <button type="button" class="chip" data-p="Blinkit">Blinkit</button>
-          <button type="button" class="chip" data-p="Zepto">Zepto</button>
-          <button type="button" class="chip" data-p="Rapido">Rapido</button>
-          <button type="button" class="chip" data-p="Uber">Uber</button>
-          <button type="button" class="chip" data-p="Ola">Ola</button>
-          <button type="button" class="chip" data-p="Porter">Porter</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="label">इमरजेंसी संपर्क · Emergency contact</div>
-        <label class="mini" for="ec-name">नाम · Name</label>
-        <input id="ec-name" class="input" placeholder="e.g. Brother / Wife">
-        <label class="mini" for="ec-phone">फ़ोन · Phone</label>
-        <input id="ec-phone" class="input" type="tel" inputmode="tel" autocomplete="tel" placeholder="10-digit number">
-        <p class="note">SOS में आपकी लोकेशन इसी नंबर पर SMS होगी · SOS sends your location here by SMS.</p>
-      </div>
-
-      <div class="card">
-        <div class="label">अनुमति · Permissions</div>
-        <button type="button" id="perm-btn" class="btn ghost">माइक और लोकेशन चालू करें · Allow mic &amp; location</button>
-        <p class="note" id="perm-note">आवाज़ और SOS के लिए ज़रूरी · Needed for voice and SOS.</p>
-      </div>
-
-      <button type="button" id="setup-save" class="btn primary big">आगे बढ़ें · Continue</button>
-      <p class="note center">सब कुछ सिर्फ़ इस फ़ोन में सेव होता है · Everything stays on this phone.</p>
     </div>
-  </section>
 
-  <!-- ============ HOME ============ -->
-  <section id="home" class="screen" aria-label="Home">
-    <header class="top">
-      <img src="./img/logo.svg" alt="" class="logo-sm">
-      <div class="hello"><span id="hello-name">नमस्ते</span></div>
-      <button type="button" id="lang-toggle" class="pill" aria-label="Change language">हिं</button>
-      <button type="button" id="sos-btn" class="pill sos" aria-label="SOS emergency">SOS</button>
-    </header>
-
-    <div class="scroll">
-      <div class="today card" id="today-card">
-        <div class="today-top">
-          <div>
-            <div class="label">आज हाथ में · Today in hand</div>
-            <div class="net" id="t-net">₹0</div>
-          </div>
-          <button type="button" id="receipt-btn" class="pill ghost">रसीद · Receipt</button>
+    <!-- STEP 2: carousel + phone OTP login (slides up under the logo) -->
+    <div class="panel" id="panel" aria-hidden="true">
+      <div class="carousel" id="carousel" aria-roledescription="carousel" aria-label="What Veloce does">
+        <div class="slide" aria-roledescription="slide">
+          <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></div>
+          <h2>Speak, don't type</h2>
+          <p>Speak in your native language to log earnings and costs. Hands stay on the handle.</p>
         </div>
-        <div class="stats">
-          <div><span class="k">कमाई · Earned</span><span class="v up" id="t-earn">₹0</span></div>
-          <div><span class="k">खर्च · Spent</span><span class="v down" id="t-spend">₹0</span></div>
-          <div><span class="k">ट्रिप · Trips</span><span class="v" id="t-trips">0</span></div>
+        <div class="slide" aria-roledescription="slide">
+          <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></div>
+          <h2>Know your day</h2>
+          <p>Ask in your own language and hear today’s earnings, costs and net.</p>
+        </div>
+        <div class="slide" aria-roledescription="slide">
+          <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M12 8v5M12 16h.01"/></svg></div>
+          <h2>Ride safe</h2>
+          <p>Call for help by voice and your location goes to family by SMS.</p>
         </div>
       </div>
-
-      <div class="mic-zone">
-        <button type="button" id="mic" class="orb" aria-label="Tap and speak">
-          <span class="l1"></span><span class="l2"></span><span class="l3"></span><span class="l4"></span>
-          <svg class="mic-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg>
-        </button>
-        <div class="status" id="status" aria-live="polite">बोलने के लिए दबाएँ · Tap and speak</div>
-        <div class="heard" id="heard"></div>
+      <div class="dots" id="dots" role="tablist" aria-label="Slides">
+        <button type="button" class="dot on" aria-label="Slide 1"></button>
+        <button type="button" class="dot" aria-label="Slide 2"></button>
+        <button type="button" class="dot" aria-label="Slide 3"></button>
       </div>
 
-      <div class="chips examples" aria-label="Try saying">
-        <button type="button" class="chip ex" data-say="Swiggy order 45 rupaye">“Swiggy order 45”</button>
-        <button type="button" class="chip ex" data-say="petrol 200">“Petrol 200”</button>
-        <button type="button" class="chip ex" data-say="aaj kitna kamaya">“आज कितना कमाया?”</button>
-        <button type="button" class="chip ex" data-say="paas mein petrol pump">“पास में पेट्रोल पंप”</button>
-      </div>
-
-      <form id="type-form" class="type-row" autocomplete="off">
-        <label for="type-input" class="sr">Type instead</label>
-        <input id="type-input" class="input" placeholder="या टाइप करें · or type: lunch 60">
-        <button type="submit" class="btn primary" aria-label="Send">➜</button>
+      <form class="login" id="phone-form" novalidate>
+        <label class="lbl" for="phone">Log in with your phone</label>
+        <div class="phone-row">
+          <span class="cc">+91</span>
+          <input id="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit mobile number">
+        </div>
+        <p class="err" id="phone-err" role="alert"></p>
+        <button type="submit" class="btn-main" id="send-otp">Send OTP</button>
       </form>
 
-      <div class="card">
-        <div class="label row-between"><span>आज की एंट्री · Today's entries</span><span id="count" class="muted"></span></div>
-        <ul id="recent" class="recent"></ul>
-      </div>
+      <form class="login" id="otp-form" novalidate hidden>
+        <div class="lbl">Enter the 6-digit code sent to <b id="otp-to"></b></div>
+        <div class="otp" id="otp-boxes">
+          <input inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="Digit 1">
+          <input inputmode="numeric" maxlength="1" aria-label="Digit 2">
+          <input inputmode="numeric" maxlength="1" aria-label="Digit 3">
+          <input inputmode="numeric" maxlength="1" aria-label="Digit 4">
+          <input inputmode="numeric" maxlength="1" aria-label="Digit 5">
+          <input inputmode="numeric" maxlength="1" aria-label="Digit 6">
+        </div>
+        <p class="demo" id="otp-demo" hidden></p>
+        <p class="err" id="otp-err" role="alert"></p>
+        <button type="submit" class="btn-main" id="verify-otp">Verify</button>
+        <div class="otp-links">
+          <button type="button" class="link" id="change-num">Change number</button>
+          <button type="button" class="link" id="resend" disabled>Resend in 30s</button>
+        </div>
+      </form>
     </div>
+
+    <button type="button" id="start" class="start">Get started</button>
   </section>
 
-  <!-- ============ SOS ============ -->
-  <section id="sos" class="screen sos-screen" aria-label="SOS">
-    <div class="sos-inner">
-      <div class="sos-title">SOS</div>
-      <div id="sos-ring" class="ring"><span id="sos-count">10</span></div>
-      <p id="sos-msg" class="sos-msg">10 सेकंड में लोकेशन भेजी जाएगी<br><span>Sending your location in 10 seconds</span></p>
-      <button type="button" id="sos-cancel" class="btn big white">रद्द करें · Cancel</button>
-      <div id="sos-actions" class="sos-actions" hidden>
-        <a id="sos-sms" class="btn big white" href="#">SMS भेजें · Send SMS</a>
-        <a id="sos-call" class="btn big outline" href="#">कॉल करें · Call</a>
-        <a id="sos-108" class="btn big outline" href="tel:112">112 Emergency</a>
-        <button type="button" id="sos-safe" class="btn ghost-w">मैं ठीक हूँ · I'm safe</button>
+  <!-- STEP 3: voice profile (language, name, age) -->
+  <section id="profile" class="screen" aria-labelledby="pf-q">
+    <header class="pf-top">
+      <img src="./img/mark.svg" alt="Veloce" class="pf-logo">
+      <div class="pf-steps" aria-label="Progress">
+        <span class="st on"></span><span class="st"></span><span class="st"></span>
       </div>
-    </div>
-  </section>
-
-  <!-- ============ RECEIPT ============ -->
-  <section id="receipt" class="screen" aria-label="Daily receipt">
-    <header class="top no-print">
-      <button type="button" id="receipt-back" class="pill ghost" aria-label="Back">←</button>
-      <span class="brand">रसीद · Receipt</span>
+      <span class="pf-count" id="pf-count">1 / 3</span>
     </header>
-    <div class="scroll">
-      <article class="paper" id="paper">
-        <div class="paper-head">
-          <img src="./img/logo.svg" alt="" class="logo-paper">
-          <div>
-            <div class="paper-title">Daily Income Receipt</div>
-            <div class="paper-sub">आज की कमाई की रसीद</div>
-          </div>
-        </div>
-        <div class="paper-meta">
-          <div><span>Rider</span><b id="r-name">—</b></div>
-          <div><span>Date</span><b id="r-date">—</b></div>
-          <div><span>Platforms</span><b id="r-plat">—</b></div>
-        </div>
-        <table class="paper-table">
-          <thead><tr><th>Time</th><th>Entry</th><th class="num">₹</th></tr></thead>
-          <tbody id="r-rows"></tbody>
-        </table>
-        <div class="paper-tot">
-          <div><span>Earned · कमाई</span><b id="r-earn">₹0</b></div>
-          <div><span>Spent · खर्च</span><b id="r-spend">₹0</b></div>
-          <div class="net-row"><span>Net · हाथ में</span><b id="r-net">₹0</b></div>
-          <div><span>Trips · ट्रिप</span><b id="r-trips">0</b></div>
-        </div>
-        <p class="paper-foot">Recorded by voice on Veloce and confirmed by the rider. Stored on the rider's phone. Receipt no. <span id="r-no">—</span></p>
-      </article>
-      <div class="row-gap no-print">
-        <button type="button" id="r-share" class="btn primary">शेयर · Share</button>
-        <button type="button" id="r-print" class="btn ghost">प्रिंट · Print / PDF</button>
+
+    <div class="pf-body">
+      <p class="pf-kicker" id="pf-kicker">Set up your profile</p>
+      <h1 class="pf-q" id="pf-q">Which language do you speak?</h1>
+      <p class="pf-hint" id="pf-hint">Say it, or tap one below</p>
+
+      <button type="button" class="orb2" id="pf-mic" aria-label="Speak your answer">
+        <span class="ring r1"></span><span class="ring r2"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>
+      </button>
+      <p class="pf-status" id="pf-status" aria-live="polite">Tap the mic and speak</p>
+
+      <!-- language choices -->
+      <div class="langs" id="pf-langs" role="group" aria-label="Languages">
+        <button type="button" class="lang" data-lang="en-IN">English</button>
+        <button type="button" class="lang" data-lang="hi-IN">हिंदी</button>
+        <button type="button" class="lang" data-lang="mr-IN">मराठी</button>
+        <button type="button" class="lang" data-lang="bn-IN">বাংলা</button>
+        <button type="button" class="lang" data-lang="ta-IN">தமிழ்</button>
+        <button type="button" class="lang" data-lang="te-IN">తెలుగు</button>
+        <button type="button" class="lang" data-lang="kn-IN">ಕನ್ನಡ</button>
+        <button type="button" class="lang" data-lang="ml-IN">മലയാളം</button>
+        <button type="button" class="lang" data-lang="gu-IN">ગુજરાતી</button>
+        <button type="button" class="lang" data-lang="pa-IN">ਪੰਜਾਬੀ</button>
       </div>
+
+      <!-- text answer (name / age), editable -->
+      <div class="answer" id="pf-answer" hidden>
+        <label class="sr" for="pf-input" id="pf-label">Your answer</label>
+        <input id="pf-input" autocomplete="off" placeholder="Or type here">
+      </div>
+      <p class="err" id="pf-err" role="alert"></p>
+    </div>
+
+    <footer class="pf-foot">
+      <button type="button" class="btn-ghost" id="pf-back">Back</button>
+      <button type="button" class="btn-main" id="pf-next">Next</button>
+    </footer>
+  </section>
+
+  <!-- STEP 3 done -->
+  <section id="profile-done" class="screen" aria-label="Profile saved">
+    <div class="done-wrap">
+      <div class="done-tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></div>
+      <h1 class="pf-q" id="done-title">You're all set</h1>
+      <div class="done-card" id="done-card"></div>
+      <button type="button" class="btn-ghost" id="done-edit">Edit</button>
     </div>
   </section>
 
-  <!-- ============ CONFIRM SHEET ============ -->
-  <div id="sheet" class="sheet" hidden>
-    <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-      <div class="sheet-grip" aria-hidden="true"></div>
-      <div id="sheet-title" class="label">सेव करें? · Save this?</div>
-      <div class="entry-big">
-        <span id="c-badge" class="badge">कमाई · Earning</span>
-        <div id="c-amount" class="amount">₹0</div>
-        <div id="c-desc" class="desc">—</div>
-      </div>
-      <div class="listening-hint" id="c-hint">“हाँ” या “नहीं” बोलें · Say “haan” or “nahi”</div>
-      <div class="row-gap">
-        <button type="button" id="c-no" class="btn ghost big">✕ नहीं · No</button>
-        <button type="button" id="c-yes" class="btn primary big">✓ हाँ · Save</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </main>
-
-<script type="module" src="./js/ui.js"></script>
+<script type="module" src="./js/app.js"></script>
 </body>
 </html>
