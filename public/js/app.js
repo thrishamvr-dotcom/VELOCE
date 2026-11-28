@@ -231,7 +231,14 @@ $('otp-form').addEventListener('submit', async (e) => {
   }
   clearInterval(otp.resendTimer);
   clearInterval(slideTimer);
-  try { await saveSettings({ phone: '+91' + otp.phone, verified: true, loginAt: new Date().toISOString() }); } catch { /* storage unavailable */ }
+  try {
+    const prev = await getSettings();
+    const phone = '+91' + otp.phone;
+    // A different number on this phone = a different rider: start their profile fresh
+    const fresh = prev.phone && prev.phone !== phone
+      ? { name: '', age: '', lang: '', contacts: [], vehicleNo: '', insurance: {}, contactName: '', contactPhone: '' } : {};
+    await saveSettings({ ...fresh, phone, verified: true, loginAt: new Date().toISOString() });
+  } catch { /* storage unavailable */ }
   toast('Logged in ✓');
   goNext();
 });
@@ -383,7 +390,8 @@ const pf = { step: 0, lang: 'en-IN', name: '', age: '', busy: false };
 const qText = (key) => (Q[key][pf.lang] || Q[key]['en-IN']);
 
 function startProfile(settings = {}) {
-  pf.lang = settings.lang || pf.lang;
+  pf.lang = settings.lang || 'en-IN';
+  pf.fromHome = !!settings.fromHome;
   pf.name = settings.name || '';
   pf.age = settings.age ? String(settings.age) : '';
   pf.step = 0;
@@ -610,7 +618,7 @@ async function startSafety() {
   show('safety');
 }
 
-$('done-next').addEventListener('click', () => { sfFromHome = false; startSafety(); });
+$('done-next').addEventListener('click', () => { if (pf.fromHome) { startHome(); return; } sfFromHome = false; startSafety(); });
 
 
 // Vehicle numbers: "KA 01 AB 1234", "k a zero one a b one two three four", BH series "22 BH 1234 AA"
@@ -1054,3 +1062,6 @@ function renderVehicle() {
   else { el.textContent = hT(21, { d: days }); if (days <= 30) el.classList.add('warn'); }
 }
 $('hm-veh').addEventListener('click', async () => { sfFromHome = true; await startSafety(); setSafetyPage(2); });
+
+// Tap "Hi, Ravi" on home to edit language, name and age
+$('hm-hi').addEventListener('click', () => startProfile({ ...hm.s, fromHome: true }));
