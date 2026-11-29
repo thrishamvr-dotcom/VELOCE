@@ -404,7 +404,11 @@ async function goNext() {
   else startProfile(settings);
 }
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js?v=16').then((reg) => {
+    reg.update();
+  }).catch(() => {});
+}
 
 // ---------- STEP 3: voice profile (language -> name -> age) ----------
 const LANGS = {
@@ -1228,13 +1232,13 @@ async function startHome() {
   if (callBtn) {
     const p = hm.s.contacts?.[0]?.phone || hm.s.contactPhone || '';
     const name = hm.s.contacts?.[0]?.name || hm.s.contactName || '';
-    if (p) {
-      callBtn.href = `tel:${p.replace(/[^\d+]/g, '')}`;
-      callBtn.textContent = name ? `📞 ${name}` : `📞 ${p}`;
-    } else {
-      callBtn.href = 'tel:112';
-      callBtn.textContent = hT(26);
-    }
+    callBtn.textContent = name ? `📞 ${name}` : (p ? `📞 ${p}` : hT(26));
+    callBtn.onclick = (e) => {
+      e.preventDefault();
+      const lang = pf.lang || hm.s.lang || 'en-IN';
+      const cfg = SOS_I18N[lang] || SOS_I18N['en-IN'];
+      triggerEmergencyCall(cfg, lang);
+    };
   }
   await refreshToday();
   refreshWeek();
@@ -1651,25 +1655,9 @@ function here() {
 }
 
 async function sendSos() {
-  const s = await getSettings().catch(() => ({}));
-  const nums = (s.contacts || []).map((c) => c.phone).filter(Boolean);
-  const primaryPhone = s.contacts?.[0]?.phone || s.contactPhone || (nums.length ? nums[0] : '');
-
-  const c = await here();
-  const where = c ? `https://maps.google.com/?q=${c.latitude.toFixed(5)},${c.longitude.toFixed(5)}` : '(location unavailable)';
-  const msg = `SOS from ${s.name || 'a Veloce rider'}. Accident reported / need help! Location: ${where}` + (s.vehicleNo ? ` Vehicle: ${s.vehicleNo}` : '');
-
-  // Send server alert if signed in
-  if (getToken()) {
-    try { await serverSos({ lat: c?.latitude ?? null, lng: c?.longitude ?? null }); } catch {}
-  }
-
-  // Call the Emergency Contact from the starting setup!
-  const callNum = primaryPhone || '112';
-  const cleanNum = callNum.replace(/[^\d+]/g, '');
-
-  // Trigger direct phone call to the emergency contact
-  window.location.href = `tel:${cleanNum}`;
+  const lang = pf.lang || hm.s.lang || 'en-IN';
+  const cfg = SOS_I18N[lang] || SOS_I18N['en-IN'];
+  await triggerEmergencyCall(cfg, lang);
 }
 
 // ---------- 3. Income receipt ----------
