@@ -817,6 +817,12 @@ body, button, input, .lang { font-family: var(--font); }
 .nb-row:nth-of-type(1) span { font-size: 20px; }
 .nb-row.top { border-top: 0; }
 .nb-dir { align-self: flex-start; font-size: 15px; font-weight: 800; color: #2F6BD8; text-decoration: underline; padding: 4px 0; }
+.nb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.nb-actions .nb-dir { display: inline-flex; align-items: center; padding: 8px 14px; background: #2F6BD8; color: #fff !important; border-radius: 999px; text-decoration: none; font-size: 14px; font-weight: 700; }
+.nb-call-btn { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; text-decoration: none; color: #fff !important; }
+.nb-call-btn.red { background: #E5484D; }
+.nb-call-btn.dark { background: #1F2937; }
+.nb-dismiss-btn { border: 0; background: #E2E8F0; color: #334155; padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .nb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .nb-chip { min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: #F2F3F7; font-family: var(--font); font-size: 15px; font-weight: 800; color: #111318; }
 .nb-chip:active { background: #E6EEFC; }

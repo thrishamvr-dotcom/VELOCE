@@ -427,30 +427,42 @@ export function openRideMode(ctx) {
   navDetails.append(navDist, navTxt, navNext);
   navMain.append(navIco, navDetails);
 
-  let autoNavTimer = null;
+  let reassuranceTimer = null;
   let watchId = null;
+  let stepDistCovered = 0;
 
-  function scheduleNextAutoTurn() {
-    clearTimeout(autoNavTimer);
+  function scheduleReassurance() {
+    clearTimeout(reassuranceTimer);
     if (stepIdx >= steps.length - 1) return;
-    const curDist = steps[stepIdx].rawDistance || 500;
-    const delayMs = curDist > 2000 ? 25000 : curDist > 800 ? 18000 : 13000;
-    autoNavTimer = setTimeout(() => {
-      if (!st || !st.active) return;
-      advanceStep(true);
-    }, delayMs);
+    const targetDist = steps[stepIdx].rawDistance || 0;
+    // On long highway stretches (> 1.5 km), give a gentle status update after 3 minutes without skipping step
+    if (targetDist > 1500) {
+      reassuranceTimer = setTimeout(() => {
+        if (!st || !st.active || st.speaking || st.paused) return;
+        const remaining = Math.max(0, targetDist - stepDistCovered);
+        if (remaining > 500) {
+          const remStr = formatRoadDistance(remaining, lang);
+          let msg = `Continuing straight on route. ${remStr} ahead to the next turn.`;
+          if (lang === 'ml-IN') msg = `റൂട്ടിലൂടെ മുന്നോട്ട് പോകുക. അടുത്ത തിരിവിലേക്ക് ${remStr} ബാക്കിയുണ്ട്.`;
+          else if (lang === 'hi-IN') msg = `सीधे आगे बढ़ें। अगले मोड़ के लिए ${remStr} बाकी है।`;
+          else if (lang === 'ta-IN') msg = `நேராக செல்லவும். அடுத்த திருப்பத்திற்கு ${remStr} உள்ளது.`;
+          ctx.talk(msg, lang);
+        }
+      }, 180000);
+    }
   }
 
   function advanceStep(isAuto = false) {
     if (stepIdx < steps.length - 1) {
       stepIdx += 1;
+      stepDistCovered = 0;
       updateNavUI();
       playNavChime();
       setTimeout(() => {
         if (!st || !st.active) return;
         ctx.talk(steps[stepIdx].spoken, lang);
       }, 350);
-      scheduleNextAutoTurn();
+      scheduleReassurance();
     } else {
       ctx.talk(steps[stepIdx].spoken, lang);
     }
@@ -460,7 +472,9 @@ export function openRideMode(ctx) {
     const sc = navHeader.querySelector('.rm-nav-step-count');
     if (sc) sc.textContent = `STEP ${stepIdx + 1} OF ${steps.length}`;
     navIco.textContent = steps[stepIdx].ico;
-    navDist.textContent = steps[stepIdx].dist;
+    const targetDist = steps[stepIdx].rawDistance || 0;
+    const remaining = Math.max(0, targetDist - stepDistCovered);
+    navDist.textContent = remaining > 0 ? formatRoadDistance(remaining, lang) : steps[stepIdx].dist;
     navTxt.textContent = steps[stepIdx].txt;
     navNext.textContent = steps[stepIdx].next;
   }
@@ -471,7 +485,7 @@ export function openRideMode(ctx) {
     setTimeout(() => ctx.talk(steps[stepIdx].spoken, lang), 350);
   });
   const nextBtn = btn('rm-nav-btn next', '➡️ Next Turn', () => {
-    advanceStep();
+    advanceStep(false);
   });
   const mapsBtn = el('a', 'rm-nav-btn maps', '🗺️ Maps');
   mapsBtn.href = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ctx.place)}`;
@@ -495,7 +509,7 @@ export function openRideMode(ctx) {
   root.append(top, navCard, orb, state, heard, card, hint, row);
   ctx.appRoot.append(root);
 
-  st = { ctx, root, orb, state, heard, card, info, pauseBtn, rec: null, active: true, paused: false, speaking: false, quickEnds: 0, startedAt: 0, wake: null, timer: null, dest: null, autoNavTimer, watchId: null, advanceStep, repeatStep: () => { playNavChime(); setTimeout(() => ctx.talk(steps[stepIdx].spoken, lang), 350); } };
+  st = { ctx, root, orb, state, heard, card, info, pauseBtn, rec: null, active: true, paused: false, speaking: false, quickEnds: 0, startedAt: 0, wake: null, timer: null, dest: null, reassuranceTimer, watchId: null, advanceStep, repeatStep: () => { playNavChime(); setTimeout(() => ctx.talk(steps[stepIdx].spoken, lang), 350); } };
   orb.addEventListener('click', () => (st.paused ? resume() : null));
 
   // The app tells us when it starts/stops speaking, so we never listen to ourselves
@@ -517,6 +531,7 @@ export function openRideMode(ctx) {
       if (realSteps && realSteps.length) {
         steps = realSteps;
         stepIdx = 0;
+        stepDistCovered = 0;
         const distStr = formatRoadDistance(liveRoute.totalMetres, lang);
         const durStr = formatRoadDuration(liveRoute.totalSeconds, lang);
         info.textContent = `${distStr} · ${durStr}`;
@@ -525,7 +540,7 @@ export function openRideMode(ctx) {
         setTimeout(() => {
           if (!st || !st.active) return;
           ctx.talk(steps[0].spoken, lang);
-          scheduleNextAutoTurn();
+          scheduleReassurance();
         }, 350);
         return;
       }
@@ -536,7 +551,7 @@ export function openRideMode(ctx) {
     setTimeout(() => {
       if (!st || !st.active) return;
       ctx.talk(steps[0].spoken, lang);
-      scheduleNextAutoTurn();
+      scheduleReassurance();
     }, 350);
   }).catch(() => {
     if (!st || !st.active) return;
@@ -545,15 +560,14 @@ export function openRideMode(ctx) {
     setTimeout(() => {
       if (!st || !st.active) return;
       ctx.talk(steps[0].spoken, lang);
-      scheduleNextAutoTurn();
+      scheduleReassurance();
     }, 350);
   });
 
-  // Live GPS movement auto-advance
+  // Real-time GPS movement synchronization: advances ONLY when real distance is covered
   if (navigator.geolocation) {
     let lastLat = null;
     let lastLng = null;
-    let distAcc = 0;
     try {
       st.watchId = navigator.geolocation.watchPosition((pos) => {
         const { latitude, longitude } = pos.coords;
@@ -561,15 +575,24 @@ export function openRideMode(ctx) {
           const dLat = (latitude - lastLat) * 111320;
           const dLng = (longitude - lastLng) * 111320 * Math.cos(latitude * Math.PI / 180);
           const d = Math.sqrt(dLat * dLat + dLng * dLng);
-          distAcc += d;
-          if (distAcc >= 120) {
-            distAcc = 0;
-            advanceStep(true);
+          // Only track actual movement (filters standstill GPS drift < 3m, ignores GPS jump errors > 300m)
+          if (d >= 3 && d < 300) {
+            stepDistCovered += d;
+            const targetDist = steps[stepIdx].rawDistance || 250;
+            const remaining = Math.max(0, targetDist - stepDistCovered);
+
+            // Update remaining distance in HUD in real-time as the rider travels
+            navDist.textContent = formatRoadDistance(remaining, lang);
+
+            // Trigger turn ONLY when the rider arrives within 35m of the turn waypoint!
+            if (remaining <= 35) {
+              advanceStep(true);
+            }
           }
         }
         lastLat = latitude;
         lastLng = longitude;
-      }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 });
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 3000, timeout: 8000 });
     } catch {}
   }
 
@@ -582,6 +605,7 @@ export const rideTitle = (lang) => rT(lang, 0);
 export function closeRideMode() {
   if (!st) return;
   st.active = false;
+  clearTimeout(st.reassuranceTimer);
   clearTimeout(st.autoNavTimer);
   if (st.watchId != null && navigator.geolocation) {
     try { navigator.geolocation.clearWatch(st.watchId); } catch {}
