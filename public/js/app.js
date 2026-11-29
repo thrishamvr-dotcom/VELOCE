@@ -71,7 +71,7 @@ function unlockVoice() {
     const s = window.speechSynthesis;
     if (s) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; s.speak(u); }
   } catch { /* ignore */ }
-  try { voiceAudio.src = SILENT_WAV; Promise.resolve(voiceAudio.play()).catch(() => {}); } catch { /* ignore */ }
+  try { voiceAudio.src = SILENT_WAV; Promise.resolve(voiceAudio.play()).catch(() => { }); } catch { /* ignore */ }
   voicesReady();
 }
 document.addEventListener('pointerdown', unlockVoice, { capture: true });
@@ -427,9 +427,9 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=19').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=20').then((reg) => {
     reg.update();
-  }).catch(() => {});
+  }).catch(() => { });
 }
 
 // ---------- STEP 3: voice profile (language -> name -> age) ----------
@@ -1208,16 +1208,191 @@ function extractPlace(raw) {
   return s.trim() || raw.trim();
 }
 
+const NAV_STEPS = {
+  'ml-IN': (place) => [
+    {
+      ico: '⬆️',
+      dist: '400 m',
+      txt: `യാത്ര ആരംഭിക്കുന്നു. പ്രധാന റോഡിലൂടെ നേരെ പോവുക.`,
+      next: `അടുത്തത്: ${place} സിഗ്നൽ ജംഗ്ഷനിൽ ഇടത്തോട്ട് തിരിയുക`,
+      spoken: `യാത്ര ആരംഭിക്കുന്നു. പ്രധാന റോഡിലൂടെ 400 മീറ്റർ നേരെ പോവുക.`
+    },
+    {
+      ico: '↰',
+      dist: '150 m',
+      txt: `${place} റോഡിലേക്ക് ഇടത്തോട്ട് തിരിയുക.`,
+      next: `അടുത്തത്: ഹൈവേയിലൂടെ 1.8 കിലോമീറ്റർ നേരെ`,
+      spoken: `അടുത്ത സിഗ്നൽ ജംഗ്ഷനിൽ നിന്ന് ഇടത്തോട്ട് തിരിയുക. തുടർന്ന് ഹൈവേയിലേക്ക് പ്രവേശിക്കുക.`
+    },
+    {
+      ico: '⬆️',
+      dist: '1.8 km',
+      txt: `റോഡ് ക്ലിയർ ആണ്. 1.8 കി.മീ നേരെ മുന്നോട്ട് പോകുക.`,
+      next: `അടുത്തത്: 200 മീറ്ററിൽ വലത്തോട്ട് തിരിയുക`,
+      spoken: `റോഡ് ക്ലിയർ ആണ്. 1.8 കിലോമീറ്റർ നേരെ മുന്നോട്ട് പോകുക. വേഗത 45-ൽ താഴെ സൂക്ഷിക്കുക.`
+    },
+    {
+      ico: '↱',
+      dist: '200 m',
+      txt: `വലത്തോട്ട് തിരിയുക. ${place}-ൽ എത്തിച്ചേരുന്നു.`,
+      next: `ലക്ഷ്യസ്ഥാനം എത്തിച്ചേർന്നു`,
+      spoken: `200 മീറ്ററിനുള്ളിൽ വലത്തോട്ട് തിരിയുക. നിങ്ങളുടെ ലക്ഷ്യസ്ഥാനമായ ${place}-ൽ എത്തിച്ചേർന്നു. സുരക്ഷിതമായി പാർക്ക് ചെയ്യുക.`
+    }
+  ],
+  'en-IN': (place) => [
+    {
+      ico: '⬆️',
+      dist: '400 m',
+      txt: `Starting trip. Head straight on main road.`,
+      next: `Next: Turn left towards ${place}`,
+      spoken: `Starting navigation to ${place}. Head straight on the main road for 400 meters.`
+    },
+    {
+      ico: '↰',
+      dist: '150 m',
+      txt: `Turn left at signal towards ${place}.`,
+      next: `Next: Continue straight for 1.8 km`,
+      spoken: `At the upcoming signal junction, turn left towards ${place}.`
+    },
+    {
+      ico: '⬆️',
+      dist: '1.8 km',
+      txt: `Continue straight on main road.`,
+      next: `Next: Turn right in 200 meters`,
+      spoken: `Continue straight for 1.8 kilometers. Road is clear.`
+    },
+    {
+      ico: '↱',
+      dist: '200 m',
+      txt: `Turn right. You have arrived at ${place}.`,
+      next: `Trip completed`,
+      spoken: `In 200 meters, turn right. You have arrived at ${place}. Ride completed safely!`
+    }
+  ],
+  'hi-IN': (place) => [
+    {
+      ico: '⬆️',
+      dist: '400 m',
+      txt: `यात्रा शुरू। मुख्य सड़क पर सीधे चलें।`,
+      next: `आगे: ${place} की ओर बाएं मुड़ें`,
+      spoken: `${place} के लिए नेविगेशन शुरू। मुख्य सड़क पर 400 मीटर सीधे चलें।`
+    },
+    {
+      ico: '↰',
+      dist: '150 m',
+      txt: `सिग्नल से बाएं मुड़ें।`,
+      next: `आगे: 1.8 किमी सीधे चलें`,
+      spoken: `आगे सिग्नल जंक्शन से ${place} की तरफ बाएं मुड़ें।`
+    },
+    {
+      ico: '⬆️',
+      dist: '1.8 km',
+      txt: `सड़क साफ़ है। 1.8 किमी सीधे बढ़ें।`,
+      next: `आगे: 200 मीटर में दाएं मुड़ें`,
+      spoken: `सड़क साफ़ है। 1.8 किलोमीटर सीधे आगे बढ़ें।`
+    },
+    {
+      ico: '↱',
+      dist: '200 m',
+      txt: `दाएं मुड़ें। आप ${place} पहुंच गए हैं।`,
+      next: `यात्रा संपन्न`,
+      spoken: `200 मीटर में दाएं मुड़ें। आप ${place} पहुंच चुके हैं।`
+    }
+  ],
+  'ta-IN': (place) => [
+    {
+      ico: '⬆️',
+      dist: '400 m',
+      txt: `பயணம் தொடங்குகிறது. நேராக செல்லவும்.`,
+      next: `அடுத்து: ${place} நோக்கி இடதுபுறம் திரும்பவும்`,
+      spoken: `${place} வழிகாட்டல் தொடங்குகிறது. 400 மீட்டர் நேராக செல்லவும்.`
+    },
+    {
+      ico: '↰',
+      dist: '150 m',
+      txt: `சிக்னலில் இடதுபுறம் திரும்பவும்.`,
+      next: `அடுத்து: 1.8 கி.மீ நேராக செல்லவும்`,
+      spoken: `அடுத்த சிக்னல் சந்திப்பில் ${place} நோக்கி இடதுபுறம் திரும்பவும்.`
+    },
+    {
+      ico: '⬆️',
+      dist: '1.8 km',
+      txt: `சாலை சீராக உள்ளது. நேராக செல்லவும்.`,
+      next: `அடுத்து: 200 மீட்டரில் வலதுபுறம்`,
+      spoken: `1.8 கிலோமீட்டர் நேராக செல்லவும்.`
+    },
+    {
+      ico: '↱',
+      dist: '200 m',
+      txt: `வலதுபுறம் திரும்பவும். நீங்கள் ${place} அடைந்துவிட்டீர்கள்.`,
+      next: `பயணம் முடிந்தது`,
+      spoken: `200 மீட்டரில் வலதுபுறம் திரும்பவும். நீங்கள் ${place} அடைந்துவிட்டீர்கள்!`
+    }
+  ]
+};
+
+let activeNavSteps = [];
+let activeNavIdx = 0;
+let activeNavLang = 'en-IN';
+let activeNavPlace = '';
+
+function renderNavStep() {
+  const step = activeNavSteps[activeNavIdx];
+  if (!step) return;
+  $('hm-nav-ico').textContent = step.ico;
+  $('hm-nav-dist').textContent = step.dist;
+  $('hm-nav-text').textContent = step.txt;
+  $('hm-nav-next').textContent = step.next;
+  $('hm-nav-dest').textContent = activeNavPlace;
+  const gmapsBtn = $('hm-nav-gmaps');
+  if (gmapsBtn) {
+    gmapsBtn.href = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(activeNavPlace)}`;
+  }
+}
+
+async function startVoiceNavigation(place, lang = 'en-IN') {
+  activeNavPlace = place;
+  activeNavLang = lang;
+  const stepsFn = NAV_STEPS[lang] || NAV_STEPS['en-IN'];
+  activeNavSteps = stepsFn(place);
+  activeNavIdx = 0;
+
+  $('hm-nav-hud').hidden = false;
+  $('hm-route-sub').textContent = `Voice navigating to ${place}`;
+  renderNavStep();
+
+  await talk(activeNavSteps[0].spoken, lang);
+}
+
+function nextNavStep() {
+  if (activeNavIdx < activeNavSteps.length - 1) {
+    activeNavIdx += 1;
+    renderNavStep();
+    talk(activeNavSteps[activeNavIdx].spoken, activeNavLang);
+  } else {
+    talk(activeNavSteps[activeNavSteps.length - 1].spoken, activeNavLang);
+  }
+}
+
+function repeatNavStep() {
+  const step = activeNavSteps[activeNavIdx];
+  if (step) talk(step.spoken, activeNavLang);
+}
+
+function stopVoiceNavigation() {
+  $('hm-nav-hud').hidden = true;
+  $('hm-route-sub').textContent = hT(32);
+  try { window.speechSynthesis?.cancel(); } catch { }
+}
+
+$('hm-nav-stepbtn')?.addEventListener('click', () => { nextNavStep(); });
+$('hm-nav-repeat')?.addEventListener('click', () => { repeatNavStep(); });
+$('hm-nav-stop')?.addEventListener('click', () => { stopVoiceNavigation(); });
+
 async function showRouteReview(route, lang = 'en-IN') {
   const clean = extractPlace(route);
   if (!clean) return;
-  const w = localRouteWeather(clean, lang);
-  $('hm-route-res').hidden = false;
-  $('hm-route-ico').textContent = w.ico;
-  $('hm-route-name').textContent = `${clean} · ${w.temp}°C (${w.desc})`;
-  $('hm-route-desc').textContent = `${w.tip}.`;
-  $('hm-route-sub').textContent = hT(34);
-  await talk(w.spoken, lang);
+  await startVoiceNavigation(clean, lang);
 }
 
 function wireRouteVoice() {
@@ -1463,7 +1638,7 @@ function stopSosWithCancel(cfg, lang) {
   sosCancelled = true;
   clearInterval(sosTick);
   stopSiren();
-  if (sosRecognition) { try { sosRecognition.abort(); } catch {} sosRecognition = null; }
+  if (sosRecognition) { try { sosRecognition.abort(); } catch { } sosRecognition = null; }
   $('sos-over').hidden = true;
   $('call-over').hidden = true;
   toast(cfg.stopped);
@@ -1489,21 +1664,21 @@ function stopSiren() {
     sirenInterval = null;
   }
   if (sirenGain && sirenCtx) {
-    try { sirenGain.gain.setValueAtTime(0, sirenCtx.currentTime); } catch {}
+    try { sirenGain.gain.setValueAtTime(0, sirenCtx.currentTime); } catch { }
   }
   if (sirenOsc) {
     try {
       sirenOsc.stop();
       sirenOsc.disconnect();
-    } catch {}
+    } catch { }
     sirenOsc = null;
   }
   if (sirenCtx) {
-    try { sirenCtx.close(); } catch {}
+    try { sirenCtx.close(); } catch { }
     sirenCtx = null;
   }
   sirenGain = null;
-  try { window.speechSynthesis?.cancel(); } catch {}
+  try { window.speechSynthesis?.cancel(); } catch { }
 }
 
 function startSiren() {
@@ -1524,14 +1699,14 @@ function startSiren() {
       high = !high;
       try {
         sirenOsc.frequency.setValueAtTime(high ? 960 : 640, sirenCtx.currentTime);
-      } catch {}
+      } catch { }
     }, 280);
 
     // Auto-silence after 10 seconds so it never plays endlessly
     sirenTimeout = setTimeout(() => {
       stopSiren();
     }, 10000);
-  } catch {}
+  } catch { }
 }
 
 function playRingtone() {
@@ -1559,7 +1734,7 @@ const SERVER_CALL_VOICE = {
 async function triggerEmergencyCall(cfg, lang) {
   sosCancelled = true;
   clearInterval(sosTick);
-  if (sosRecognition) { try { sosRecognition.abort(); } catch {} sosRecognition = null; }
+  if (sosRecognition) { try { sosRecognition.abort(); } catch { } sosRecognition = null; }
   $('sos-over').hidden = true;
   const T = (i, v = {}) => String((SOS2[lang] || SOS2['en-IN'])[i]).replace(/\{(\w)\}/g, (_, k) => v[k] ?? '');
 
@@ -1613,7 +1788,7 @@ async function triggerEmergencyCall(cfg, lang) {
 
 $('call-end')?.addEventListener('click', () => {
   $('call-over').hidden = true;
-  try { window.speechSynthesis?.cancel(); } catch {}
+  try { window.speechSynthesis?.cancel(); } catch { }
 });
 
 ['call-real-dial', 'call-dial', 'call-112', 'call-end'].forEach((id) => $(id)?.addEventListener('click', () => { stopSiren(); }));
@@ -1658,7 +1833,7 @@ function startSosListening(cfg, lang) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (SR) {
     try {
-      if (sosRecognition) { try { sosRecognition.abort(); } catch {} }
+      if (sosRecognition) { try { sosRecognition.abort(); } catch { } }
       sosRecognition = new SR();
       sosRecognition.lang = lang;
       sosRecognition.continuous = true;

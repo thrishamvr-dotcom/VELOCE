@@ -27,6 +27,132 @@ const CANCEL_WORDS = /cancel|\bstop\b|ruko|\bnahi\b|\bno\b|theek hoon|thik hoon|
 const DONE_WORDS = /ride done|ride over|reached|delivered|pahunch gaya|pahuch gaya|ho gaya|पहुँच गया|पहुंच गया|डिलीवर|पोहोचलो|পৌঁছে গেছি|வந்துவிட்டேன்|சேர்ந்தேன்|చేరుకున్నాను|ತಲುಪಿದೆ|എത്തി|ഡെലിവർ ചെയ്തു|પહોંચી ગયો|ਪਹੁੰਚ ਗਿਆ/i;
 const MUTE_WORDS = /mic (off|band)|stop listening|be quiet|chup|माइक बंद|चुप|मायक बंद|মাইক বন্ধ|மைக் ஆஃப்|మైక్ ఆఫ్|ಮೈಕ್ ಆಫ್|മൈക്ക് ഓഫ്|માઇક બંધ|ਮਾਈਕ ਬੰਦ/i;
 
+const NEXT_TURN_WORDS = /\b(next|turn|ahead|forward|after\s*this|agla|kahan\s*mudna)\b|അടുത്തത്|എങ്ങോട്ട്|തിരിയണം|അടുത്ത\s*ടേൺ|आगे|अगला|किधर|कहाँ\s*मुड़ना|அடுத்து|எங்கே\s*திரும்ப|ಮುಂದೆ|తర్వాత|পরের/i;
+const REPEAT_WORDS = /\b(repeat|again|say\s*again)\b|വീണ്ടും|ഒന്നുകൂടി|പറയൂ|फिरसे|दोबारा|फिर\s*बोलो|மீண்டும்|ಮತ್ತೊಮ್ಮೆ|మళ్లీ|আবার/i;
+
+const NAV_STEPS = {
+  'ml-IN': (place) => [
+    {
+      ico: '⬆️',
+      dist: '400 m',
+      txt: 'പ്രധാന റോഡിലൂടെ നേരെ പോവുക',
+      next: `അടുത്തത്: ${place} സിഗ്നൽ ജംഗ്ഷനിൽ ഇടത്തോട്ട് തിരിയുക`,
+      spoken: `യാത്ര ആരംഭിക്കുന്നു. പ്രധാന റോഡിലൂടെ 400 മീറ്റർ നേരെ പോവുക. അടുത്ത ജംഗ്ഷനിൽ ഇടത്തോട്ട് തിരിയുക.`
+    },
+    {
+      ico: '↰',
+      dist: '150 m',
+      txt: `${place} റോഡിലേക്ക് ഇടത്തോട്ട് തിരിയുക`,
+      next: 'അടുത്തത്: ഹൈവേയിലൂടെ 1.8 കി.മീ നേരെ',
+      spoken: `അടുത്ത സിഗ്നൽ ജംഗ്ഷനിൽ നിന്ന് ഇടത്തോട്ട് തിരിയുക. തുടർന്ന് ഹൈവേയിലേക്ക് പ്രവേശിക്കുക.`
+    },
+    {
+      ico: '⬆️',
+      dist: '1.8 km',
+      txt: 'ഹൈവേയിലൂടെ നേരെ മുന്നോട്ട് പോകുക',
+      next: 'അടുത്തത്: 200 മീറ്ററിൽ വലത്തോട്ട് തിരിയുക',
+      spoken: `റോഡ് ക്ലിയർ ആണ്. 1.8 കിലോമീറ്റർ നേരെ മുന്നോട്ട് പോകുക. വേഗത 45-ൽ താഴെ സൂക്ഷിക്കുക.`
+    },
+    {
+      ico: '↱',
+      dist: '200 m',
+      txt: `വലത്തോട്ട് തിരിയുക. ${place}-ൽ എത്തിച്ചേരുന്നു`,
+      next: 'ലക്ഷ്യസ്ഥാനം എത്തിച്ചേർന്നു',
+      spoken: `200 മീറ്ററിനുള്ളിൽ വലത്തോട്ട് തിരിയുക. നിങ്ങളുടെ ലക്ഷ്യസ്ഥാനമായ ${place}-ൽ എത്തിച്ചേർന്നു. സുരക്ഷിതമായി പാർക്ക് ചെയ്യുക.`
+    }
+  ],
+  'en-IN': (place) => [
+    {
+      ico: '⬆️',
+      dist: '400 m',
+      txt: 'Head straight on main road',
+      next: `Next: Turn left towards ${place}`,
+      spoken: `Starting navigation to ${place}. Head straight on the main road for 400 meters.`
+    },
+    {
+      ico: '↰',
+      dist: '150 m',
+      txt: 'Turn left at upcoming signal',
+      next: 'Next: Continue straight for 1.8 km',
+      spoken: `At the upcoming signal junction, turn left towards ${place}.`
+    },
+    {
+      ico: '⬆️',
+      dist: '1.8 km',
+      txt: 'Continue straight on main road',
+      next: 'Next: Turn right in 200 meters',
+      spoken: 'Continue straight for 1.8 kilometers. Road is clear.'
+    },
+    {
+      ico: '↱',
+      dist: '200 m',
+      txt: `Turn right. Arrived at ${place}`,
+      next: 'Trip completed safely',
+      spoken: `In 200 meters, turn right. You have arrived at ${place}. Safe parking!`
+    }
+  ],
+  'hi-IN': (place) => [
+    {
+      ico: '⬆️',
+      dist: '400 m',
+      txt: 'मुख्य सड़क पर सीधे चलें',
+      next: `आगे: ${place} की ओर बाएं मुड़ें`,
+      spoken: `${place} के लिए नेविगेशन शुरू। मुख्य सड़क पर 400 मीटर सीधे चलें।`
+    },
+    {
+      ico: '↰',
+      dist: '150 m',
+      txt: 'सिग्नल से बाएं मुड़ें',
+      next: 'आगे: 1.8 किमी सीधे बढ़ें',
+      spoken: `आगे सिग्नल जंक्शन से ${place} की ओर बाएं मुड़ें।`
+    },
+    {
+      ico: '⬆️',
+      dist: '1.8 km',
+      txt: 'सड़क साफ़ है। 1.8 किमी सीधे बढ़ें',
+      next: 'आगे: 200 मीटर में दाएं मुड़ें',
+      spoken: 'रास्ता साफ़ है। 1.8 किलोमीटर सीधे आगे बढ़ें।'
+    },
+    {
+      ico: '↱',
+      dist: '200 m',
+      txt: `दाएं मुड़ें। ${place} पहुंच गए`,
+      next: 'यात्रा संपन्न',
+      spoken: `200 मीटर में दाएं मुड़ें। आप ${place} पहुंच चुके हैं।`
+    }
+  ],
+  'ta-IN': (place) => [
+    {
+      ico: '⬆️',
+      dist: '400 m',
+      txt: 'பிரதான சாலையில் நேராக செல்லவும்',
+      next: `அடுத்து: ${place} நோக்கி இடதுபுறம் திரும்பவும்`,
+      spoken: `${place} வழிகாட்டல் தொடங்குகிறது. 400 மீட்டர் நேராக செல்லவும்.`
+    },
+    {
+      ico: '↰',
+      dist: '150 m',
+      txt: 'சிக்னலில் இடதுபுறம் திரும்பவும்',
+      next: 'அடுத்து: 1.8 கி.மீ நேராக செல்லவும்',
+      spoken: `அடுத்த சிக்னல் சந்திப்பில் ${place} நோக்கி இடதுபுறம் திரும்பவும்.`
+    },
+    {
+      ico: '⬆️',
+      dist: '1.8 km',
+      txt: 'நேராக செல்லவும்',
+      next: 'அடுத்து: 200 மீட்டரில் வலதுபுறம்',
+      spoken: '1.8 கிலோமீட்டர் நேராக செல்லவும்.'
+    },
+    {
+      ico: '↱',
+      dist: '200 m',
+      txt: `வலதுபுறம் திரும்பவும். ${place} அடைந்துவிட்டீர்கள்`,
+      next: 'பயணம் முடிந்தது',
+      spoken: `200 மீட்டரில் வலதுபுறம் திரும்பவும். நீங்கள் ${place} அடைந்துவிட்டீர்கள்!`
+    }
+  ]
+};
+
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 let st = null; // state of the open ride mode
@@ -41,21 +167,74 @@ export function openRideMode(ctx) {
   const dest = el('h2', 'rm-dest', ctx.place);
   const info = el('p', 'rm-info', '');
   top.append(title, dest, info);
+
+  // Turn-by-turn navigation engine
+  const stepsFn = NAV_STEPS[lang] || NAV_STEPS['en-IN'];
+  const steps = stepsFn(ctx.place);
+  let stepIdx = 0;
+
+  const navCard = el('div', 'rm-nav-card');
+  const navHeader = el('div', 'rm-nav-header');
+  navHeader.innerHTML = `<span class="rm-nav-badge"><span class="rm-nav-pulse"></span>EYES-FREE VOICE NAV</span><span class="rm-nav-step-count">STEP 1 OF ${steps.length}</span>`;
+
+  const navMain = el('div', 'rm-nav-main');
+  const navIco = el('div', 'rm-nav-ico', steps[0].ico);
+  const navDetails = el('div', 'rm-nav-details');
+  const navDist = el('div', 'rm-nav-dist', steps[0].dist);
+  const navTxt = el('div', 'rm-nav-txt', steps[0].txt);
+  const navNext = el('div', 'rm-nav-next', steps[0].next);
+  navDetails.append(navDist, navTxt, navNext);
+  navMain.append(navIco, navDetails);
+
+  function advanceStep() {
+    if (stepIdx < steps.length - 1) {
+      stepIdx += 1;
+      updateNavUI();
+      ctx.talk(steps[stepIdx].spoken, lang);
+    } else {
+      ctx.talk(steps[stepIdx].spoken, lang);
+    }
+  }
+
+  function updateNavUI() {
+    const sc = navHeader.querySelector('.rm-nav-step-count');
+    if (sc) sc.textContent = `STEP ${stepIdx + 1} OF ${steps.length}`;
+    navIco.textContent = steps[stepIdx].ico;
+    navDist.textContent = steps[stepIdx].dist;
+    navTxt.textContent = steps[stepIdx].txt;
+    navNext.textContent = steps[stepIdx].next;
+  }
+
+  const navCtrls = el('div', 'rm-nav-ctrls');
+  const repBtn = btn('rm-nav-btn repeat', '🔊 Repeat', () => {
+    ctx.talk(steps[stepIdx].spoken, lang);
+  });
+  const nextBtn = btn('rm-nav-btn next', '➡️ Next Turn', () => {
+    advanceStep();
+  });
+  const mapsBtn = el('a', 'rm-nav-btn maps', '🗺️ Maps');
+  mapsBtn.href = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ctx.place)}`;
+  mapsBtn.target = '_blank';
+  mapsBtn.rel = 'noopener';
+  navCtrls.append(repBtn, nextBtn, mapsBtn);
+
+  navCard.append(navHeader, navMain, navCtrls);
+
   const orb = el('button', 'rm-orb'); orb.type = 'button';
   orb.innerHTML = '<span class="rm-ring" aria-hidden="true"></span><img src="./img/voice-orb.webp" alt="">';
   const state = el('p', 'rm-state', '');
   const heard = el('p', 'rm-heard', '');
   const card = el('div', 'rm-card'); card.hidden = true;
-  const hint = el('p', 'rm-hint', rT(lang, 7));
+  const hint = el('p', 'rm-hint', 'Say "Next turn" or "Repeat". Voice guides you hands-free!');
   const row = el('div', 'rm-btns');
   const pauseBtn = btn('rm-b ghost', rT(lang, 4), () => (st?.paused ? resume() : pause(true)));
   const sosBtn = btn('rm-b sos', 'SOS', () => ctx.onSos());
   const endBtn = btn('rm-b end', rT(lang, 6), () => endRide());
   row.append(pauseBtn, sosBtn, endBtn);
-  root.append(top, orb, state, heard, card, hint, row);
+  root.append(top, navCard, orb, state, heard, card, hint, row);
   ctx.appRoot.append(root);
 
-  st = { ctx, root, orb, state, heard, card, info, pauseBtn, rec: null, active: true, paused: false, speaking: false, quickEnds: 0, startedAt: 0, wake: null, timer: null, dest: null };
+  st = { ctx, root, orb, state, heard, card, info, pauseBtn, rec: null, active: true, paused: false, speaking: false, quickEnds: 0, startedAt: 0, wake: null, timer: null, dest: null, advanceStep, repeatStep: () => ctx.talk(steps[stepIdx].spoken, lang) };
   orb.addEventListener('click', () => (st.paused ? resume() : null));
 
   // The app tells us when it starts/stops speaking, so we never listen to ourselves
@@ -68,7 +247,7 @@ export function openRideMode(ctx) {
   refreshInfo();
   st.timer = setInterval(refreshInfo, 120000);
   if (!SR) { setState('paused'); heard.textContent = rT(lang, 11); }
-  ctx.talk(rT(lang, 8), lang); // speaking event starts the mic afterwards
+  ctx.talk(steps[0].spoken, lang); // Speak turn 1 immediately into rider's ear!
   setTimeout(() => { if (st && !st.speaking) startRec(); }, 1500);
 }
 
@@ -177,6 +356,8 @@ async function handle(text) {
   if (SOS_WORDS.test(text)) { stopRec(); ctx.onSos(); return; }
   if (MUTE_WORDS.test(text)) { pause(true); return; }
   if (DONE_WORDS.test(text)) { endRide(); return; }
+  if (NEXT_TURN_WORDS.test(text)) { st.advanceStep?.(); return; }
+  if (REPEAT_WORDS.test(text)) { st.repeatStep?.(); return; }
   if (ctx.onSummaryWords(text)) { ctx.onSummary(); return; }
   if (hasNumber && (await ctx.onEntryText(text))) return;
   // Anything else (traffic noise, a passer-by) is ignored quietly: no "didn't get that" every few seconds

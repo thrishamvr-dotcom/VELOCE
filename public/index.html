@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="hi">
+
 <head>
   <meta charset="utf-8">
   <meta name="referrer" content="no-referrer">
@@ -10,395 +11,550 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./img/mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Noto+Sans:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;600;700&family=Noto+Sans+Bengali:wght@700&family=Noto+Sans+Tamil:wght@700&family=Noto+Sans+Telugu:wght@700&family=Noto+Sans+Kannada:wght@700&family=Noto+Sans+Malayalam:wght@700&family=Noto+Sans+Gujarati:wght@700&family=Noto+Sans+Gurmukhi:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/veloce.css?v=19">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Noto+Sans:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;600;700&family=Noto+Sans+Bengali:wght@700&family=Noto+Sans+Tamil:wght@700&family=Noto+Sans+Telugu:wght@700&family=Noto+Sans+Kannada:wght@700&family=Noto+Sans+Malayalam:wght@700&family=Noto+Sans+Gujarati:wght@700&family=Noto+Sans+Gurmukhi:wght@700&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="./css/veloce.css?v=20">
 </head>
+
 <body>
-<main class="app" id="app">
+  <main class="app" id="app">
 
-  <!-- STEP 1: Opening screen -->
-  <section id="opening" class="screen active" aria-label="Veloce">
-    <div class="photo" aria-hidden="true"></div>
-    <div class="speed" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <!-- STEP 1: Opening screen -->
+    <section id="opening" class="screen active" aria-label="Veloce">
+      <div class="photo" aria-hidden="true"></div>
+      <div class="speed" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
-    <div class="brand-pos" id="brand-pos">
-    <div class="brand3d">
-      <div class="mark-wrap">
-        <svg class="mark" viewBox="0 0 1420 680" role="img" aria-label="Veloce logo">
-<defs><linearGradient id="nv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3C6E9E"/><stop offset=".5" stop-color="#1F4C78"/><stop offset="1" stop-color="#143554"/></linearGradient>
-<linearGradient id="sv" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".35" stop-color="#D5DBE3"/><stop offset=".6" stop-color="#8A95A5"/><stop offset="1" stop-color="#C4CCD6"/></linearGradient></defs>
-<g class="m-body"><path fill="url(#nv)" fill-rule="evenodd" d="M1026.5,642.4C1005.9,638.2 977.3,626.6 967.8,618.5C965.8,616.8 959.9,613.2 954.8,610.5C949.7,607.9 943.7,604.5 941.5,603.0C939.3,601.5 933.7,598.3 929.0,595.7C924.3,593.1 916.7,588.6 912.0,585.6C907.3,582.6 899.7,578.0 895.0,575.5C890.3,572.9 882.9,568.4 878.5,565.5C874.1,562.6 868.5,559.6 866.0,559.0C863.5,558.3 860.4,557.0 859.0,556.0C854.5,552.9 813.6,532.9 808.5,531.3C805.8,530.5 801.0,528.5 798.0,527.0C791.6,523.8 759.2,515.6 744.6,513.4C739.0,512.6 730.6,511.0 725.7,509.8C715.5,507.5 705.7,507.8 687.5,511.1C670.5,514.2 632.0,525.8 624.4,530.1C607.5,539.7 586.0,558.6 568.7,579.0C554.2,596.2 535.1,612.9 523.0,619.0C509.5,625.9 507.3,626.9 498.5,629.8C481.7,635.3 473.2,636.9 456.5,637.3C450.1,637.4 425.6,633.8 421.1,632.1C418.6,631.0 413.3,629.9 409.5,629.5C391.9,627.8 378.5,620.9 364.0,606.2C355.2,597.2 346.2,589.4 340.5,585.8C333.3,581.2 322.5,567.3 320.0,559.3C319.3,557.2 317.5,553.4 315.9,550.9C313.8,547.6 313.0,545.1 313.0,541.9C313.0,535.3 304.6,519.5 296.5,510.9C293.1,507.2 290.0,503.0 289.6,501.5C289.2,500.0 287.1,495.8 284.9,492.2C282.8,488.6 280.1,483.1 278.9,480.1C277.8,477.0 275.6,472.2 274.0,469.5C272.4,466.7 270.7,462.7 270.1,460.5C268.4,453.4 264.5,445.2 260.8,441.2C258.8,439.0 256.7,435.6 256.0,433.5C255.3,431.4 253.5,427.7 252.0,425.1C246.3,415.6 238.2,401.4 236.3,397.5C231.4,387.7 225.0,376.0 221.7,370.6C219.6,367.3 218.0,363.6 218.0,362.4C218.0,361.1 216.2,358.0 213.9,355.4C207.5,348.0 205.1,343.9 204.1,338.5C202.6,330.7 197.7,319.0 193.8,313.9C191.9,311.3 187.3,303.5 183.5,296.4C179.8,289.3 175.9,282.3 174.9,280.9C171.8,276.5 160.1,253.1 159.0,249.1C158.5,247.0 156.7,243.6 155.1,241.7C153.5,239.7 151.7,235.9 151.1,233.3C150.4,230.7 146.1,222.2 141.5,214.5C136.9,206.8 132.2,198.1 131.1,195.2C128.2,187.8 124.7,181.2 117.3,168.6C113.8,162.7 110.0,155.6 109.0,153.0C108.0,150.4 105.6,145.8 103.7,142.9C101.8,139.9 98.6,133.7 96.5,129.0C94.5,124.3 91.7,118.2 90.5,115.3C89.2,112.4 86.8,108.1 85.2,105.8C80.9,99.5 74.9,87.2 69.5,73.5C66.9,66.9 63.9,59.8 62.9,57.8C60.3,52.7 60.5,49.4 63.4,47.5C66.0,45.8 83.9,43.5 87.5,44.4C88.7,44.7 105.3,45.2 124.6,45.5C188.4,46.6 197.8,47.7 223.3,57.3C232.2,60.7 238.1,64.0 250.9,72.4C283.9,94.2 306.2,121.5 327.0,165.5C330.8,173.8 334.6,181.6 335.4,183.0C337.5,186.8 361.5,232.7 369.1,247.5C372.7,254.7 380.5,269.7 386.2,281.0C404.5,316.8 413.1,333.3 417.0,340.0C419.0,343.6 427.3,359.7 435.4,375.9C451.2,407.8 451.4,408.0 454.1,408.0C457.7,408.0 460.4,403.3 486.2,351.5C493.8,336.1 501.0,321.7 502.2,319.5C503.4,317.3 508.9,306.5 514.5,295.5C520.1,284.5 528.4,268.5 532.9,260.0C547.0,233.7 549.0,229.7 552.1,222.5C553.8,218.7 556.8,212.8 558.9,209.5C561.0,206.2 565.1,199.0 568.0,193.5C578.0,174.8 589.6,158.0 607.8,136.3C641.8,95.4 699.1,63.2 760.0,50.5C784.4,45.4 830.4,43.7 852.5,47.0C856.4,47.6 863.0,48.5 867.2,49.0C871.4,49.5 876.6,50.8 878.7,51.8C880.8,52.9 884.8,54.0 887.5,54.3C890.2,54.6 894.5,55.8 897.0,56.9C899.5,58.0 903.4,59.0 905.7,59.0C912.9,59.0 937.7,66.3 943.0,69.9C944.4,70.9 949.1,73.4 953.5,75.6C957.9,77.7 963.2,80.7 965.3,82.2C967.4,83.7 970.5,85.2 972.2,85.5C979.7,87.2 994.0,96.2 1004.2,105.7C1007.3,108.6 1010.4,111.0 1011.1,111.0C1011.7,111.0 1014.4,113.1 1017.0,115.7C1019.6,118.4 1025.0,123.2 1029.1,126.5C1043.0,137.8 1057.5,154.0 1073.1,175.8C1082.6,189.1 1104.6,235.1 1110.5,254.0C1115.5,270.1 1116.0,275.4 1113.0,279.3C1108.6,284.9 1103.5,285.2 1008.5,285.5C931.8,285.7 922.1,286.2 912.8,290.2C904.2,293.9 895.6,306.7 894.4,317.9C893.1,328.5 899.0,352.7 905.5,363.4C915.6,380.2 936.1,394.2 971.6,408.6C979.3,411.7 990.5,416.2 996.5,418.7C1034.6,434.2 1070.1,445.0 1092.5,448.0C1096.9,448.6 1102.0,449.4 1104.0,449.9C1105.9,450.4 1110.4,451.1 1114.0,451.5C1123.1,452.4 1131.6,454.9 1133.7,457.2C1135.9,459.6 1136.2,479.9 1134.2,491.0C1133.6,494.6 1132.4,503.6 1131.5,511.0C1130.6,518.4 1128.5,530.6 1126.9,538.0C1125.2,545.4 1123.4,553.8 1122.8,556.5C1119.9,570.0 1107.4,597.2 1097.4,611.5C1087.8,625.3 1080.7,631.2 1067.7,636.3C1052.6,642.3 1037.2,644.5 1026.5,642.4Z  M1049.9,584.7C1058.7,578.8 1066.3,561.0 1073.0,530.3C1076.4,514.8 1076.6,508.0 1074.0,504.7C1071.5,501.6 1060.3,495.6 1055.0,494.6C1044.2,492.6 979.3,471.1 968.5,466.1C938.0,451.7 932.0,449.0 931.4,449.0C929.9,449.0 916.3,442.4 903.0,435.3C877.4,421.5 843.7,400.1 831.0,389.6C828.0,387.1 823.2,383.3 820.5,381.2C797.0,363.0 779.7,321.0 784.0,292.5C787.6,268.4 804.4,246.1 824.9,238.0C836.9,233.3 846.4,232.8 902.5,233.6C965.1,234.5 961.3,234.4 983.5,236.0C1004.2,237.4 1015.5,236.8 1021.1,234.0C1023.5,232.7 1026.9,232.0 1030.4,232.0C1043.3,232.0 1046.4,224.8 1038.5,213.4C1036.6,210.7 1032.5,204.7 1029.4,200.1C1017.1,181.5 999.8,164.0 982.0,152.0C980.1,150.7 976.5,147.8 974.0,145.5C966.9,139.1 947.4,127.0 943.9,127.0C943.3,127.0 936.0,123.8 927.7,119.9C893.3,103.7 863.9,98.4 815.5,99.6C773.7,100.6 751.9,105.7 716.5,123.0C698.2,131.9 686.6,139.5 666.3,155.7C641.8,175.3 624.5,200.3 595.0,258.5C591.4,265.6 584.6,278.2 580.0,286.5C575.4,294.8 562.1,320.4 550.5,343.5C505.7,432.6 495.6,450.6 484.7,461.8C476.2,470.5 474.3,471.6 462.5,474.6C452.5,477.2 444.5,476.4 433.9,471.8C428.6,469.6 412.8,454.1 411.5,450.0C411.1,448.6 409.5,445.7 408.0,443.5C403.4,436.6 390.9,413.2 388.0,406.2C386.5,402.5 383.7,396.4 381.7,392.5C379.8,388.6 376.1,381.2 373.5,376.0C370.9,370.8 367.7,365.0 366.3,363.1C364.9,361.3 361.4,355.2 358.5,349.6C344.6,322.6 338.2,309.5 334.5,300.9C329.4,288.9 321.6,273.8 317.9,268.7C316.3,266.5 315.0,264.3 315.0,263.8C315.0,263.3 313.7,261.0 312.2,258.7C310.6,256.4 308.3,251.9 307.1,248.8C305.8,245.6 303.4,240.9 301.8,238.3C297.9,232.3 283.8,204.6 278.1,192.0C267.9,169.6 265.8,165.4 263.5,163.0C262.2,161.6 259.1,157.7 256.7,154.2C243.9,135.8 220.8,116.6 204.2,110.6C200.2,109.2 195.7,107.4 194.1,106.6C192.6,105.8 188.2,104.6 184.4,104.0C180.6,103.3 173.6,101.9 168.8,100.9C154.9,97.8 151.2,100.7 154.4,112.3C156.6,120.2 169.6,148.5 181.0,170.0C185.8,179.1 197.5,201.8 207.0,220.5C216.5,239.2 232.3,269.6 242.0,288.0C251.8,306.4 273.1,347.6 289.5,379.5C305.9,411.4 325.2,449.0 332.5,463.0C339.8,477.0 349.8,496.6 354.8,506.5C375.0,546.7 391.0,564.3 417.4,575.9C441.6,586.5 467.3,584.9 494.5,571.2C510.5,563.2 517.8,556.3 550.1,519.3C566.1,500.9 585.4,486.8 609.8,475.6C637.3,463.1 654.4,458.8 686.5,456.6C708.0,455.1 743.3,455.8 750.0,457.9C751.9,458.5 755.1,459.0 757.1,459.0C762.8,459.0 781.6,464.2 807.6,472.8C844.4,485.2 854.7,489.9 894.5,513.0C902.8,517.8 915.5,524.9 922.7,528.8C930.0,532.8 947.8,543.1 962.4,551.9C987.8,567.2 1013.4,580.3 1027.7,585.5C1036.7,588.8 1044.1,588.5 1049.9,584.7Z "/></g>
-<path class="m-blade" fill="url(#sv)" stroke="#5E6B7C" stroke-width="3" d="M564,472 C592,360 660,220 764,164 L856,140 L838,198 C768,224 684,316 600,452 Z "/>
-<path class="m-wave w1" fill="url(#sv)" stroke="#5E6B7C" stroke-width="3" d="M1192,336 Q1240,402 1200,472 Q1222,402 1192,336 Z"/>
-<path class="m-wave w2" fill="url(#nv)" d="M1225.5,529.8C1218.6,526.0 1214.8,519.4 1214.7,511.0C1214.7,504.4 1216.2,501.2 1227.0,485.1C1236.7,470.6 1237.8,468.3 1242.8,453.5C1249.3,434.1 1250.5,427.0 1250.5,407.0C1250.5,387.4 1249.0,377.2 1244.1,363.6C1242.4,359.1 1239.9,351.9 1238.3,347.5C1236.5,342.3 1233.1,335.9 1228.5,329.2C1214.8,309.1 1215.5,310.4 1215.5,302.5C1215.5,282.0 1238.6,277.1 1253.4,294.4C1258.2,300.0 1267.3,314.8 1270.4,322.0C1271.5,324.5 1273.8,329.9 1275.5,334.0C1284.8,355.5 1291.5,386.9 1291.5,408.5C1291.4,437.7 1286.9,457.6 1273.3,488.0C1261.8,513.5 1252.1,526.1 1241.1,529.8C1236.8,531.3 1228.1,531.3 1225.5,529.8Z"/>
-<path class="m-wave w3" fill="url(#nv)" d="M1278.7,592.8C1267.7,589.8 1261.4,573.0 1267.2,562.3C1268.5,560.0 1272.2,554.6 1275.5,550.3C1307.8,508.0 1325.4,458.3 1325.3,409.5C1325.3,358.2 1309.7,307.7 1282.1,269.5C1265.6,246.6 1263.5,234.8 1274.3,225.3C1281.0,219.4 1289.1,219.9 1300.3,226.7C1311.9,233.8 1333.7,266.6 1342.0,289.5C1343.8,294.4 1346.4,301.0 1347.7,304.0C1350.9,311.0 1362.6,346.6 1363.9,353.4C1369.1,378.7 1369.2,432.3 1364.1,461.0C1360.5,481.6 1346.6,520.5 1335.9,539.6C1328.1,553.5 1308.0,581.2 1300.9,587.7C1295.8,592.4 1285.6,594.7 1278.7,592.8Z "/>
-</svg>
-      </div>
+      <div class="brand-pos" id="brand-pos">
+        <div class="brand3d">
+          <div class="mark-wrap">
+            <svg class="mark" viewBox="0 0 1420 680" role="img" aria-label="Veloce logo">
+              <defs>
+                <linearGradient id="nv" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#3C6E9E" />
+                  <stop offset=".5" stop-color="#1F4C78" />
+                  <stop offset="1" stop-color="#143554" />
+                </linearGradient>
+                <linearGradient id="sv" x1="1" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#FFFFFF" />
+                  <stop offset=".35" stop-color="#D5DBE3" />
+                  <stop offset=".6" stop-color="#8A95A5" />
+                  <stop offset="1" stop-color="#C4CCD6" />
+                </linearGradient>
+              </defs>
+              <g class="m-body">
+                <path fill="url(#nv)" fill-rule="evenodd"
+                  d="M1026.5,642.4C1005.9,638.2 977.3,626.6 967.8,618.5C965.8,616.8 959.9,613.2 954.8,610.5C949.7,607.9 943.7,604.5 941.5,603.0C939.3,601.5 933.7,598.3 929.0,595.7C924.3,593.1 916.7,588.6 912.0,585.6C907.3,582.6 899.7,578.0 895.0,575.5C890.3,572.9 882.9,568.4 878.5,565.5C874.1,562.6 868.5,559.6 866.0,559.0C863.5,558.3 860.4,557.0 859.0,556.0C854.5,552.9 813.6,532.9 808.5,531.3C805.8,530.5 801.0,528.5 798.0,527.0C791.6,523.8 759.2,515.6 744.6,513.4C739.0,512.6 730.6,511.0 725.7,509.8C715.5,507.5 705.7,507.8 687.5,511.1C670.5,514.2 632.0,525.8 624.4,530.1C607.5,539.7 586.0,558.6 568.7,579.0C554.2,596.2 535.1,612.9 523.0,619.0C509.5,625.9 507.3,626.9 498.5,629.8C481.7,635.3 473.2,636.9 456.5,637.3C450.1,637.4 425.6,633.8 421.1,632.1C418.6,631.0 413.3,629.9 409.5,629.5C391.9,627.8 378.5,620.9 364.0,606.2C355.2,597.2 346.2,589.4 340.5,585.8C333.3,581.2 322.5,567.3 320.0,559.3C319.3,557.2 317.5,553.4 315.9,550.9C313.8,547.6 313.0,545.1 313.0,541.9C313.0,535.3 304.6,519.5 296.5,510.9C293.1,507.2 290.0,503.0 289.6,501.5C289.2,500.0 287.1,495.8 284.9,492.2C282.8,488.6 280.1,483.1 278.9,480.1C277.8,477.0 275.6,472.2 274.0,469.5C272.4,466.7 270.7,462.7 270.1,460.5C268.4,453.4 264.5,445.2 260.8,441.2C258.8,439.0 256.7,435.6 256.0,433.5C255.3,431.4 253.5,427.7 252.0,425.1C246.3,415.6 238.2,401.4 236.3,397.5C231.4,387.7 225.0,376.0 221.7,370.6C219.6,367.3 218.0,363.6 218.0,362.4C218.0,361.1 216.2,358.0 213.9,355.4C207.5,348.0 205.1,343.9 204.1,338.5C202.6,330.7 197.7,319.0 193.8,313.9C191.9,311.3 187.3,303.5 183.5,296.4C179.8,289.3 175.9,282.3 174.9,280.9C171.8,276.5 160.1,253.1 159.0,249.1C158.5,247.0 156.7,243.6 155.1,241.7C153.5,239.7 151.7,235.9 151.1,233.3C150.4,230.7 146.1,222.2 141.5,214.5C136.9,206.8 132.2,198.1 131.1,195.2C128.2,187.8 124.7,181.2 117.3,168.6C113.8,162.7 110.0,155.6 109.0,153.0C108.0,150.4 105.6,145.8 103.7,142.9C101.8,139.9 98.6,133.7 96.5,129.0C94.5,124.3 91.7,118.2 90.5,115.3C89.2,112.4 86.8,108.1 85.2,105.8C80.9,99.5 74.9,87.2 69.5,73.5C66.9,66.9 63.9,59.8 62.9,57.8C60.3,52.7 60.5,49.4 63.4,47.5C66.0,45.8 83.9,43.5 87.5,44.4C88.7,44.7 105.3,45.2 124.6,45.5C188.4,46.6 197.8,47.7 223.3,57.3C232.2,60.7 238.1,64.0 250.9,72.4C283.9,94.2 306.2,121.5 327.0,165.5C330.8,173.8 334.6,181.6 335.4,183.0C337.5,186.8 361.5,232.7 369.1,247.5C372.7,254.7 380.5,269.7 386.2,281.0C404.5,316.8 413.1,333.3 417.0,340.0C419.0,343.6 427.3,359.7 435.4,375.9C451.2,407.8 451.4,408.0 454.1,408.0C457.7,408.0 460.4,403.3 486.2,351.5C493.8,336.1 501.0,321.7 502.2,319.5C503.4,317.3 508.9,306.5 514.5,295.5C520.1,284.5 528.4,268.5 532.9,260.0C547.0,233.7 549.0,229.7 552.1,222.5C553.8,218.7 556.8,212.8 558.9,209.5C561.0,206.2 565.1,199.0 568.0,193.5C578.0,174.8 589.6,158.0 607.8,136.3C641.8,95.4 699.1,63.2 760.0,50.5C784.4,45.4 830.4,43.7 852.5,47.0C856.4,47.6 863.0,48.5 867.2,49.0C871.4,49.5 876.6,50.8 878.7,51.8C880.8,52.9 884.8,54.0 887.5,54.3C890.2,54.6 894.5,55.8 897.0,56.9C899.5,58.0 903.4,59.0 905.7,59.0C912.9,59.0 937.7,66.3 943.0,69.9C944.4,70.9 949.1,73.4 953.5,75.6C957.9,77.7 963.2,80.7 965.3,82.2C967.4,83.7 970.5,85.2 972.2,85.5C979.7,87.2 994.0,96.2 1004.2,105.7C1007.3,108.6 1010.4,111.0 1011.1,111.0C1011.7,111.0 1014.4,113.1 1017.0,115.7C1019.6,118.4 1025.0,123.2 1029.1,126.5C1043.0,137.8 1057.5,154.0 1073.1,175.8C1082.6,189.1 1104.6,235.1 1110.5,254.0C1115.5,270.1 1116.0,275.4 1113.0,279.3C1108.6,284.9 1103.5,285.2 1008.5,285.5C931.8,285.7 922.1,286.2 912.8,290.2C904.2,293.9 895.6,306.7 894.4,317.9C893.1,328.5 899.0,352.7 905.5,363.4C915.6,380.2 936.1,394.2 971.6,408.6C979.3,411.7 990.5,416.2 996.5,418.7C1034.6,434.2 1070.1,445.0 1092.5,448.0C1096.9,448.6 1102.0,449.4 1104.0,449.9C1105.9,450.4 1110.4,451.1 1114.0,451.5C1123.1,452.4 1131.6,454.9 1133.7,457.2C1135.9,459.6 1136.2,479.9 1134.2,491.0C1133.6,494.6 1132.4,503.6 1131.5,511.0C1130.6,518.4 1128.5,530.6 1126.9,538.0C1125.2,545.4 1123.4,553.8 1122.8,556.5C1119.9,570.0 1107.4,597.2 1097.4,611.5C1087.8,625.3 1080.7,631.2 1067.7,636.3C1052.6,642.3 1037.2,644.5 1026.5,642.4Z  M1049.9,584.7C1058.7,578.8 1066.3,561.0 1073.0,530.3C1076.4,514.8 1076.6,508.0 1074.0,504.7C1071.5,501.6 1060.3,495.6 1055.0,494.6C1044.2,492.6 979.3,471.1 968.5,466.1C938.0,451.7 932.0,449.0 931.4,449.0C929.9,449.0 916.3,442.4 903.0,435.3C877.4,421.5 843.7,400.1 831.0,389.6C828.0,387.1 823.2,383.3 820.5,381.2C797.0,363.0 779.7,321.0 784.0,292.5C787.6,268.4 804.4,246.1 824.9,238.0C836.9,233.3 846.4,232.8 902.5,233.6C965.1,234.5 961.3,234.4 983.5,236.0C1004.2,237.4 1015.5,236.8 1021.1,234.0C1023.5,232.7 1026.9,232.0 1030.4,232.0C1043.3,232.0 1046.4,224.8 1038.5,213.4C1036.6,210.7 1032.5,204.7 1029.4,200.1C1017.1,181.5 999.8,164.0 982.0,152.0C980.1,150.7 976.5,147.8 974.0,145.5C966.9,139.1 947.4,127.0 943.9,127.0C943.3,127.0 936.0,123.8 927.7,119.9C893.3,103.7 863.9,98.4 815.5,99.6C773.7,100.6 751.9,105.7 716.5,123.0C698.2,131.9 686.6,139.5 666.3,155.7C641.8,175.3 624.5,200.3 595.0,258.5C591.4,265.6 584.6,278.2 580.0,286.5C575.4,294.8 562.1,320.4 550.5,343.5C505.7,432.6 495.6,450.6 484.7,461.8C476.2,470.5 474.3,471.6 462.5,474.6C452.5,477.2 444.5,476.4 433.9,471.8C428.6,469.6 412.8,454.1 411.5,450.0C411.1,448.6 409.5,445.7 408.0,443.5C403.4,436.6 390.9,413.2 388.0,406.2C386.5,402.5 383.7,396.4 381.7,392.5C379.8,388.6 376.1,381.2 373.5,376.0C370.9,370.8 367.7,365.0 366.3,363.1C364.9,361.3 361.4,355.2 358.5,349.6C344.6,322.6 338.2,309.5 334.5,300.9C329.4,288.9 321.6,273.8 317.9,268.7C316.3,266.5 315.0,264.3 315.0,263.8C315.0,263.3 313.7,261.0 312.2,258.7C310.6,256.4 308.3,251.9 307.1,248.8C305.8,245.6 303.4,240.9 301.8,238.3C297.9,232.3 283.8,204.6 278.1,192.0C267.9,169.6 265.8,165.4 263.5,163.0C262.2,161.6 259.1,157.7 256.7,154.2C243.9,135.8 220.8,116.6 204.2,110.6C200.2,109.2 195.7,107.4 194.1,106.6C192.6,105.8 188.2,104.6 184.4,104.0C180.6,103.3 173.6,101.9 168.8,100.9C154.9,97.8 151.2,100.7 154.4,112.3C156.6,120.2 169.6,148.5 181.0,170.0C185.8,179.1 197.5,201.8 207.0,220.5C216.5,239.2 232.3,269.6 242.0,288.0C251.8,306.4 273.1,347.6 289.5,379.5C305.9,411.4 325.2,449.0 332.5,463.0C339.8,477.0 349.8,496.6 354.8,506.5C375.0,546.7 391.0,564.3 417.4,575.9C441.6,586.5 467.3,584.9 494.5,571.2C510.5,563.2 517.8,556.3 550.1,519.3C566.1,500.9 585.4,486.8 609.8,475.6C637.3,463.1 654.4,458.8 686.5,456.6C708.0,455.1 743.3,455.8 750.0,457.9C751.9,458.5 755.1,459.0 757.1,459.0C762.8,459.0 781.6,464.2 807.6,472.8C844.4,485.2 854.7,489.9 894.5,513.0C902.8,517.8 915.5,524.9 922.7,528.8C930.0,532.8 947.8,543.1 962.4,551.9C987.8,567.2 1013.4,580.3 1027.7,585.5C1036.7,588.8 1044.1,588.5 1049.9,584.7Z " />
+              </g>
+              <path class="m-blade" fill="url(#sv)" stroke="#5E6B7C" stroke-width="3"
+                d="M564,472 C592,360 660,220 764,164 L856,140 L838,198 C768,224 684,316 600,452 Z " />
+              <path class="m-wave w1" fill="url(#sv)" stroke="#5E6B7C" stroke-width="3"
+                d="M1192,336 Q1240,402 1200,472 Q1222,402 1192,336 Z" />
+              <path class="m-wave w2" fill="url(#nv)"
+                d="M1225.5,529.8C1218.6,526.0 1214.8,519.4 1214.7,511.0C1214.7,504.4 1216.2,501.2 1227.0,485.1C1236.7,470.6 1237.8,468.3 1242.8,453.5C1249.3,434.1 1250.5,427.0 1250.5,407.0C1250.5,387.4 1249.0,377.2 1244.1,363.6C1242.4,359.1 1239.9,351.9 1238.3,347.5C1236.5,342.3 1233.1,335.9 1228.5,329.2C1214.8,309.1 1215.5,310.4 1215.5,302.5C1215.5,282.0 1238.6,277.1 1253.4,294.4C1258.2,300.0 1267.3,314.8 1270.4,322.0C1271.5,324.5 1273.8,329.9 1275.5,334.0C1284.8,355.5 1291.5,386.9 1291.5,408.5C1291.4,437.7 1286.9,457.6 1273.3,488.0C1261.8,513.5 1252.1,526.1 1241.1,529.8C1236.8,531.3 1228.1,531.3 1225.5,529.8Z" />
+              <path class="m-wave w3" fill="url(#nv)"
+                d="M1278.7,592.8C1267.7,589.8 1261.4,573.0 1267.2,562.3C1268.5,560.0 1272.2,554.6 1275.5,550.3C1307.8,508.0 1325.4,458.3 1325.3,409.5C1325.3,358.2 1309.7,307.7 1282.1,269.5C1265.6,246.6 1263.5,234.8 1274.3,225.3C1281.0,219.4 1289.1,219.9 1300.3,226.7C1311.9,233.8 1333.7,266.6 1342.0,289.5C1343.8,294.4 1346.4,301.0 1347.7,304.0C1350.9,311.0 1362.6,346.6 1363.9,353.4C1369.1,378.7 1369.2,432.3 1364.1,461.0C1360.5,481.6 1346.6,520.5 1335.9,539.6C1328.1,553.5 1308.0,581.2 1300.9,587.7C1295.8,592.4 1285.6,594.7 1278.7,592.8Z " />
+            </svg>
+          </div>
 
-      <h1 class="word" aria-label="VELOCE">
-        <span class="l navy" data-c="V" style="--i:0">V</span><span class="l navy" data-c="E" style="--i:1">E</span><span class="l navy" data-c="L" style="--i:2">L</span><span class="l navy" data-c="O" style="--i:3">O</span><span class="l silver" data-c="C" style="--i:4">C</span><span class="l silver" data-c="E" style="--i:5">E</span>
-        <span class="shine" aria-hidden="true"></span>
-      </h1>
-      <div class="rule" aria-hidden="true"></div>
-    </div>
-    </div>
-
-    <!-- STEP 2: carousel + phone OTP login (slides up under the logo) -->
-    <div class="panel" id="panel" aria-hidden="true">
-      <div class="carousel" id="carousel" aria-roledescription="carousel" aria-label="What Veloce does">
-        <div class="slide" aria-roledescription="slide">
-          <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></div>
-          <h2>Speak, don't type</h2>
-          <p>Speak in your native language to log earnings and costs. Hands stay on the handle.</p>
+          <h1 class="word" aria-label="VELOCE">
+            <span class="l navy" data-c="V" style="--i:0">V</span><span class="l navy" data-c="E"
+              style="--i:1">E</span><span class="l navy" data-c="L" style="--i:2">L</span><span class="l navy"
+              data-c="O" style="--i:3">O</span><span class="l silver" data-c="C" style="--i:4">C</span><span
+              class="l silver" data-c="E" style="--i:5">E</span>
+            <span class="shine" aria-hidden="true"></span>
+          </h1>
+          <div class="rule" aria-hidden="true"></div>
         </div>
-        <div class="slide" aria-roledescription="slide">
-          <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></div>
-          <h2>Know your day</h2>
-          <p>Ask in your own language and hear today’s earnings, costs and net.</p>
+      </div>
+
+      <!-- STEP 2: carousel + phone OTP login (slides up under the logo) -->
+      <div class="panel" id="panel" aria-hidden="true">
+        <div class="carousel" id="carousel" aria-roledescription="carousel" aria-label="What Veloce does">
+          <div class="slide" aria-roledescription="slide">
+            <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+              </svg></div>
+            <h2>Speak, don't type</h2>
+            <p>Speak in your native language to log earnings and costs. Hands stay on the handle.</p>
+          </div>
+          <div class="slide" aria-roledescription="slide">
+            <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 19V9M10 19V5M16 19v-7M22 19H2" />
+              </svg></div>
+            <h2>Know your day</h2>
+            <p>Ask in your own language and hear today’s earnings, costs and net.</p>
+          </div>
+          <div class="slide" aria-roledescription="slide">
+            <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" />
+                <path d="M12 8v5M12 16h.01" />
+              </svg></div>
+            <h2>Ride safe</h2>
+            <p>Call for help by voice and your location goes to family by SMS.</p>
+          </div>
         </div>
-        <div class="slide" aria-roledescription="slide">
-          <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M12 8v5M12 16h.01"/></svg></div>
-          <h2>Ride safe</h2>
-          <p>Call for help by voice and your location goes to family by SMS.</p>
+        <div class="dots" id="dots" role="tablist" aria-label="Slides">
+          <button type="button" class="dot on" aria-label="Slide 1"></button>
+          <button type="button" class="dot" aria-label="Slide 2"></button>
+          <button type="button" class="dot" aria-label="Slide 3"></button>
         </div>
-      </div>
-      <div class="dots" id="dots" role="tablist" aria-label="Slides">
-        <button type="button" class="dot on" aria-label="Slide 1"></button>
-        <button type="button" class="dot" aria-label="Slide 2"></button>
-        <button type="button" class="dot" aria-label="Slide 3"></button>
+
+        <form class="login" id="phone-form" novalidate>
+          <label class="lbl" for="phone">Log in with your phone</label>
+          <p class="sub-hint" id="phone-hint">Type it, or tap the mic and say your number</p>
+          <div class="phone-row">
+            <span class="cc">+91</span>
+            <input id="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10"
+              placeholder="Mobile number">
+            <button type="button" class="mic-sm" id="phone-mic" aria-label="Say your phone number"><svg
+                viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+              </svg></button>
+          </div>
+          <p class="err" id="phone-err" role="alert"></p>
+          <button type="submit" class="btn-main" id="send-otp">Send OTP</button>
+        </form>
+
+        <form class="login" id="otp-form" novalidate hidden>
+          <div class="lbl">Enter the 6-digit code sent to <b id="otp-to"></b></div>
+          <div class="otp" id="otp-boxes">
+            <input inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="Digit 1">
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 2">
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 3">
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 4">
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 5">
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 6">
+          </div>
+          <button type="button" class="say-code" id="otp-mic"><svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="12" rx="3" />
+              <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+            </svg><span>Say the code</span></button>
+          <p class="demo" id="otp-demo" hidden></p>
+          <p class="err" id="otp-err" role="alert"></p>
+          <button type="submit" class="btn-main" id="verify-otp">Verify</button>
+          <div class="otp-links">
+            <button type="button" class="link" id="change-num">Change number</button>
+            <button type="button" class="link" id="resend" disabled>Resend in 30s</button>
+          </div>
+        </form>
       </div>
 
-      <form class="login" id="phone-form" novalidate>
-        <label class="lbl" for="phone">Log in with your phone</label>
-        <p class="sub-hint" id="phone-hint">Type it, or tap the mic and say your number</p>
-        <div class="phone-row">
-          <span class="cc">+91</span>
-          <input id="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="Mobile number">
-          <button type="button" class="mic-sm" id="phone-mic" aria-label="Say your phone number"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button>
+      <button type="button" id="start" class="start">Get started</button>
+    </section>
+
+    <!-- STEP 3: voice profile (language, name, age) -->
+    <section id="profile" class="screen" aria-labelledby="pf-q">
+      <header class="pf-top">
+        <img src="./img/mark.svg" alt="Veloce" class="pf-logo">
+        <div class="pf-steps" aria-label="Progress">
+          <span class="st on"></span><span class="st"></span><span class="st"></span>
         </div>
-        <p class="err" id="phone-err" role="alert"></p>
-        <button type="submit" class="btn-main" id="send-otp">Send OTP</button>
-      </form>
+        <span class="pf-count" id="pf-count">1 / 3</span>
+      </header>
 
-      <form class="login" id="otp-form" novalidate hidden>
-        <div class="lbl">Enter the 6-digit code sent to <b id="otp-to"></b></div>
-        <div class="otp" id="otp-boxes">
-          <input inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="Digit 1">
-          <input inputmode="numeric" maxlength="1" aria-label="Digit 2">
-          <input inputmode="numeric" maxlength="1" aria-label="Digit 3">
-          <input inputmode="numeric" maxlength="1" aria-label="Digit 4">
-          <input inputmode="numeric" maxlength="1" aria-label="Digit 5">
-          <input inputmode="numeric" maxlength="1" aria-label="Digit 6">
+      <div class="pf-body">
+        <p class="pf-kicker" id="pf-kicker">Set up your profile</p>
+        <h1 class="pf-q" id="pf-q">Which language do you speak?</h1>
+        <p class="pf-hint" id="pf-hint">Say it, or tap one below</p>
+
+        <button type="button" class="orb2" id="pf-mic" aria-label="Speak your answer">
+          <span class="ring r1"></span><span class="ring r2"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="12" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+          </svg>
+        </button>
+        <p class="pf-status" id="pf-status" aria-live="polite">Tap the mic and speak</p>
+
+        <!-- language choices -->
+        <div class="langs" id="pf-langs" role="group" aria-label="Languages">
+          <button type="button" class="lang" data-lang="en-IN">English</button>
+          <button type="button" class="lang" data-lang="hi-IN">हिंदी</button>
+          <button type="button" class="lang" data-lang="mr-IN">मराठी</button>
+          <button type="button" class="lang" data-lang="bn-IN">বাংলা</button>
+          <button type="button" class="lang" data-lang="ta-IN">தமிழ்</button>
+          <button type="button" class="lang" data-lang="te-IN">తెలుగు</button>
+          <button type="button" class="lang" data-lang="kn-IN">ಕನ್ನಡ</button>
+          <button type="button" class="lang" data-lang="ml-IN">മലയാളം</button>
+          <button type="button" class="lang" data-lang="gu-IN">ગુજરાતી</button>
+          <button type="button" class="lang" data-lang="pa-IN">ਪੰਜਾਬੀ</button>
         </div>
-        <button type="button" class="say-code" id="otp-mic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg><span>Say the code</span></button>
-        <p class="demo" id="otp-demo" hidden></p>
-        <p class="err" id="otp-err" role="alert"></p>
-        <button type="submit" class="btn-main" id="verify-otp">Verify</button>
-        <div class="otp-links">
-          <button type="button" class="link" id="change-num">Change number</button>
-          <button type="button" class="link" id="resend" disabled>Resend in 30s</button>
+
+        <!-- text answer (name / age), editable -->
+        <div class="answer" id="pf-answer" hidden>
+          <label class="sr" for="pf-input" id="pf-label">Your answer</label>
+          <input id="pf-input" autocomplete="off" placeholder="Or type here">
         </div>
-      </form>
-    </div>
-
-    <button type="button" id="start" class="start">Get started</button>
-  </section>
-
-  <!-- STEP 3: voice profile (language, name, age) -->
-  <section id="profile" class="screen" aria-labelledby="pf-q">
-    <header class="pf-top">
-      <img src="./img/mark.svg" alt="Veloce" class="pf-logo">
-      <div class="pf-steps" aria-label="Progress">
-        <span class="st on"></span><span class="st"></span><span class="st"></span>
-      </div>
-      <span class="pf-count" id="pf-count">1 / 3</span>
-    </header>
-
-    <div class="pf-body">
-      <p class="pf-kicker" id="pf-kicker">Set up your profile</p>
-      <h1 class="pf-q" id="pf-q">Which language do you speak?</h1>
-      <p class="pf-hint" id="pf-hint">Say it, or tap one below</p>
-
-      <button type="button" class="orb2" id="pf-mic" aria-label="Speak your answer">
-        <span class="ring r1"></span><span class="ring r2"></span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>
-      </button>
-      <p class="pf-status" id="pf-status" aria-live="polite">Tap the mic and speak</p>
-
-      <!-- language choices -->
-      <div class="langs" id="pf-langs" role="group" aria-label="Languages">
-        <button type="button" class="lang" data-lang="en-IN">English</button>
-        <button type="button" class="lang" data-lang="hi-IN">हिंदी</button>
-        <button type="button" class="lang" data-lang="mr-IN">मराठी</button>
-        <button type="button" class="lang" data-lang="bn-IN">বাংলা</button>
-        <button type="button" class="lang" data-lang="ta-IN">தமிழ்</button>
-        <button type="button" class="lang" data-lang="te-IN">తెలుగు</button>
-        <button type="button" class="lang" data-lang="kn-IN">ಕನ್ನಡ</button>
-        <button type="button" class="lang" data-lang="ml-IN">മലയാളം</button>
-        <button type="button" class="lang" data-lang="gu-IN">ગુજરાતી</button>
-        <button type="button" class="lang" data-lang="pa-IN">ਪੰਜਾਬੀ</button>
+        <p class="err" id="pf-err" role="alert"></p>
       </div>
 
-      <!-- text answer (name / age), editable -->
-      <div class="answer" id="pf-answer" hidden>
-        <label class="sr" for="pf-input" id="pf-label">Your answer</label>
-        <input id="pf-input" autocomplete="off" placeholder="Or type here">
+      <footer class="pf-foot">
+        <button type="button" class="btn-ghost" id="pf-back">Back</button>
+        <button type="button" class="btn-main" id="pf-next">Next</button>
+      </footer>
+    </section>
+
+    <!-- STEP 3 done -->
+    <section id="profile-done" class="screen" aria-label="Profile saved">
+      <div class="done-wrap">
+        <div class="done-tick" aria-hidden="true"><svg viewBox="0 0 24 24">
+            <path d="M20 6L9 17l-5-5" />
+          </svg></div>
+        <h1 class="pf-q" id="done-title">You're all set</h1>
+        <div class="done-card" id="done-card"></div>
+        <button type="button" class="btn-main" id="done-next">Continue</button>
+        <button type="button" class="btn-ghost" id="done-edit">Edit</button>
       </div>
-      <p class="err" id="pf-err" role="alert"></p>
-    </div>
+    </section>
 
-    <footer class="pf-foot">
-      <button type="button" class="btn-ghost" id="pf-back">Back</button>
-      <button type="button" class="btn-main" id="pf-next">Next</button>
-    </footer>
-  </section>
+    <!-- STEP 4: safety & vehicle -->
+    <section id="safety" class="screen" aria-labelledby="sf-title">
+      <header class="sf-top">
+        <div class="sf-head">
+          <h1 id="sf-title" class="sf-title" data-t="title"></h1>
+          <p class="sf-sub" id="sf-subtxt" data-t="sub"></p>
+          <div class="sf-pages" aria-hidden="true"><span class="on"></span><span></span></div>
+        </div>
+        <img src="./img/mark.svg" alt="Veloce" class="sf-mark">
+      </header>
+      <div class="sf-body">
+        <p class="sf-tip" data-t="tip"></p>
 
-  <!-- STEP 3 done -->
-  <section id="profile-done" class="screen" aria-label="Profile saved">
-    <div class="done-wrap">
-      <div class="done-tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></div>
-      <h1 class="pf-q" id="done-title">You're all set</h1>
-      <div class="done-card" id="done-card"></div>
-      <button type="button" class="btn-main" id="done-next">Continue</button>
-      <button type="button" class="btn-ghost" id="done-edit">Edit</button>
-    </div>
-  </section>
-
-  <!-- STEP 4: safety & vehicle -->
-  <section id="safety" class="screen" aria-labelledby="sf-title">
-    <header class="sf-top">
-      <div class="sf-head">
-        <h1 id="sf-title" class="sf-title" data-t="title"></h1>
-        <p class="sf-sub" id="sf-subtxt" data-t="sub"></p>
-        <div class="sf-pages" aria-hidden="true"><span class="on"></span><span></span></div>
-      </div>
-      <img src="./img/mark.svg" alt="Veloce" class="sf-mark">
-    </header>
-    <div class="sf-body">
-      <p class="sf-tip" data-t="tip"></p>
-
-      <div class="sf-card" data-page="1">
-        <h2 class="sf-h red"><span class="sf-ico red" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></span><span data-t="ec"></span></h2>
-        <div class="sf-sub2"><span data-t="c1"></span></div>
-        <div class="fld">
+        <div class="sf-card" data-page="1">
+          <h2 class="sf-h red"><span class="sf-ico red" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />
+              </svg></span><span data-t="ec"></span></h2>
+          <div class="sf-sub2"><span data-t="c1"></span></div>
+          <div class="fld">
             <label for="c1-name" data-t="name"></label>
             <div class="fin"><input id="c1-name" type="text" inputmode="text" autocomplete="off">
-              <button type="button" class="fmic" data-for="c1-name" data-kind="name" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
+              <button type="button" class="fmic" data-for="c1-name" data-kind="name" aria-label="Speak"><svg
+                  viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="2" width="6" height="12" rx="3" />
+                  <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+                </svg></button>
+            </div>
           </div>
-        <div class="fld">
+          <div class="fld">
             <label for="c1-phone" data-t="phone"></label>
-            <div class="fin"><span class="cc">+91</span><input id="c1-phone" type="tel" inputmode="numeric" autocomplete="off" placeholder="98765 43210">
-              <button type="button" class="fmic" data-for="c1-phone" data-kind="phone" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
+            <div class="fin"><span class="cc">+91</span><input id="c1-phone" type="tel" inputmode="numeric"
+                autocomplete="off" placeholder="98765 43210">
+              <button type="button" class="fmic" data-for="c1-phone" data-kind="phone" aria-label="Speak"><svg
+                  viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="2" width="6" height="12" rx="3" />
+                  <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+                </svg></button>
+            </div>
           </div>
-        <div class="sf-sub2"><span data-t="c2"></span> <em data-t="opt"></em></div>
-        <div class="fld">
+          <div class="sf-sub2"><span data-t="c2"></span> <em data-t="opt"></em></div>
+          <div class="fld">
             <label for="c2-name" data-t="name"></label>
             <div class="fin"><input id="c2-name" type="text" inputmode="text" autocomplete="off">
-              <button type="button" class="fmic" data-for="c2-name" data-kind="name" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
+              <button type="button" class="fmic" data-for="c2-name" data-kind="name" aria-label="Speak"><svg
+                  viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="2" width="6" height="12" rx="3" />
+                  <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+                </svg></button>
+            </div>
           </div>
-        <div class="fld">
+          <div class="fld">
             <label for="c2-phone" data-t="phone"></label>
-            <div class="fin"><span class="cc">+91</span><input id="c2-phone" type="tel" inputmode="numeric" autocomplete="off" placeholder="98765 43210">
-              <button type="button" class="fmic" data-for="c2-phone" data-kind="phone" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
+            <div class="fin"><span class="cc">+91</span><input id="c2-phone" type="tel" inputmode="numeric"
+                autocomplete="off" placeholder="98765 43210">
+              <button type="button" class="fmic" data-for="c2-phone" data-kind="phone" aria-label="Speak"><svg
+                  viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="2" width="6" height="12" rx="3" />
+                  <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+                </svg></button>
+            </div>
           </div>
-      </div>
+        </div>
 
-      <div class="sf-card" data-page="2">
-        <h2 class="sf-h blue"><span class="sf-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6M14 7h3l3 6M6 14l3-6h4l2 6"/></svg></span><span data-t="veh"></span></h2>
-        <div class="fld">
+        <div class="sf-card" data-page="2">
+          <h2 class="sf-h blue"><span class="sf-ico"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="6" cy="17" r="3" />
+                <circle cx="18" cy="17" r="3" />
+                <path d="M9 17h6M14 7h3l3 6M6 14l3-6h4l2 6" />
+              </svg></span><span data-t="veh"></span></h2>
+          <div class="fld">
             <label for="veh" data-t="veh"></label>
             <div class="fin"><input id="veh" type="text" inputmode="text" autocomplete="off">
-              <button type="button" class="fmic" data-for="veh" data-kind="vehicle" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
-          </div>
-      </div>
-
-      <div class="sf-card" data-page="2" id="ins-card">
-        <h2 class="sf-h orange"><span class="sf-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><span data-t="ins"></span> <em data-t="opt"></em></h2>
-        <div class="ins-ask-wrap">
-          <p class="ins-ask-q" id="ins-ask-q">Do you have vehicle insurance?</p>
-          <div class="ins-ask-btns">
-            <button type="button" class="ins-toggle" id="ins-yes">Yes, enter details</button>
-            <button type="button" class="ins-toggle" id="ins-no-btn">No, skip to main page</button>
+              <button type="button" class="fmic" data-for="veh" data-kind="vehicle" aria-label="Speak"><svg
+                  viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="2" width="6" height="12" rx="3" />
+                  <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+                </svg></button>
+            </div>
           </div>
         </div>
-        <div id="ins-fields" hidden>
-          <div class="fld">
-            <label for="ins-co" data-t="company"></label>
-            <div class="fin"><input id="ins-co" type="text" inputmode="text" autocomplete="off">
-              <button type="button" class="fmic" data-for="ins-co" data-kind="text" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
-          </div>
-          <div class="fld">
-            <label for="ins-no" data-t="policy"></label>
-            <div class="fin"><input id="ins-no" type="text" inputmode="text" autocomplete="off">
-              <button type="button" class="fmic" data-for="ins-no" data-kind="code" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
-          </div>
-          <div class="fld"><label for="ins-exp" data-t="expiry"></label><div class="fin"><input id="ins-exp" type="date"></div></div>
-        </div>
-      </div>
-      <p class="err" id="sf-err" role="alert"></p>
-    </div>
-    <footer class="pf-foot">
-      <button type="button" class="btn-ghost" id="sf-back" data-t="back"></button>
-      <button type="button" class="btn-main" id="sf-save" data-t="save"></button>
-    </footer>
-  </section>
-  <!-- ============ HOME: 4 sections ============ -->
-  <section id="home" class="screen" aria-labelledby="hm-hi">
-    <header class="hm-top">
-      <h1 class="hm-hi" id="hm-hi"></h1>
-      <img src="./img/mark.svg" alt="Veloce" class="sf-mark">
-    </header>
-    <!-- Main window: voice orb + greeting (the earnings / SOS / receipt / vehicle sections below are hidden for now) -->
-    <div class="hm-hero" id="hm-hero">
-      <button type="button" class="hm-orb" id="hm-orb" aria-label="Tap and speak">
-        <span class="hm-orb-ring" aria-hidden="true"></span>
-        <img src="./img/voice-orb.webp" alt="" width="300" height="300">
-      </button>
-      <h1 class="hm-hello" id="hm-hello"></h1>
-      <p class="hm-welcome" id="hm-welcome"></p>
-      <p class="hm-q" id="hm-q"></p>
-      <div class="hm-opts" id="hm-opts">
-        <button type="button" class="hm-opt" data-opt="ride"><span class="hm-oico ride" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="17" r="3"/><circle cx="18.5" cy="17" r="3"/><path d="M8.5 17h6l2.5-6h-4l-2 6M15 6h2.5l1 5"/></svg></span><span data-w="1"></span></button>
-        <button type="button" class="hm-opt" data-opt="earn"><span class="hm-oico earn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 5h10M7 9h10M15 20 7 9h2.5a4 4 0 0 0 0-8"/></svg></span><span data-w="2"></span></button>
-        <button type="button" class="hm-opt" data-opt="del"><span class="hm-oico del" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5 12 12l9-4.5M12 12v9"/></svg></span><span data-w="3"></span></button>
-        <button type="button" class="hm-opt" data-opt="near"><span class="hm-oico near" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span><span data-n="0"></span></button>
-      </div>
-      <div class="hm-panel" id="hm-panel" hidden></div>
-      <p class="hm-state" id="hm-state" aria-live="polite"></p>
-    </div>
-    <div class="hm-body">
 
-      <!-- 0. Voice route & weather check (no API) -->
-      <article class="hm-card hm-route" id="hm-route-card" aria-labelledby="hm-route-q">
-        <div class="hm-route-top">
-          <div>
-            <h2 class="hm-h" id="hm-route-q" data-h="31">Where would you like to go today?</h2>
-            <p class="hm-route-sub" id="hm-route-sub" data-h="32">Tap the mic and say your route</p>
+        <div class="sf-card" data-page="2" id="ins-card">
+          <h2 class="sf-h orange"><span class="sf-ico"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" />
+                <path d="M9 12l2 2 4-4" />
+              </svg></span><span data-t="ins"></span> <em data-t="opt"></em></h2>
+          <div class="ins-ask-wrap">
+            <p class="ins-ask-q" id="ins-ask-q">Do you have vehicle insurance?</p>
+            <div class="ins-ask-btns">
+              <button type="button" class="ins-toggle" id="ins-yes">Yes, enter details</button>
+              <button type="button" class="ins-toggle" id="ins-no-btn">No, skip to main page</button>
+            </div>
           </div>
-          <button type="button" class="mic-sm hm-route-mic" id="hm-route-mic" aria-label="Say your route">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>
+          <div id="ins-fields" hidden>
+            <div class="fld">
+              <label for="ins-co" data-t="company"></label>
+              <div class="fin"><input id="ins-co" type="text" inputmode="text" autocomplete="off">
+                <button type="button" class="fmic" data-for="ins-co" data-kind="text" aria-label="Speak"><svg
+                    viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="9" y="2" width="6" height="12" rx="3" />
+                    <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+                  </svg></button>
+              </div>
+            </div>
+            <div class="fld">
+              <label for="ins-no" data-t="policy"></label>
+              <div class="fin"><input id="ins-no" type="text" inputmode="text" autocomplete="off">
+                <button type="button" class="fmic" data-for="ins-no" data-kind="code" aria-label="Speak"><svg
+                    viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="9" y="2" width="6" height="12" rx="3" />
+                    <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+                  </svg></button>
+              </div>
+            </div>
+            <div class="fld"><label for="ins-exp" data-t="expiry"></label>
+              <div class="fin"><input id="ins-exp" type="date"></div>
+            </div>
+          </div>
+        </div>
+        <p class="err" id="sf-err" role="alert"></p>
+      </div>
+      <footer class="pf-foot">
+        <button type="button" class="btn-ghost" id="sf-back" data-t="back"></button>
+        <button type="button" class="btn-main" id="sf-save" data-t="save"></button>
+      </footer>
+    </section>
+    <!-- ============ HOME: 4 sections ============ -->
+    <section id="home" class="screen" aria-labelledby="hm-hi">
+      <header class="hm-top">
+        <h1 class="hm-hi" id="hm-hi"></h1>
+        <img src="./img/mark.svg" alt="Veloce" class="sf-mark">
+      </header>
+      <!-- Main window: voice orb + greeting (the earnings / SOS / receipt / vehicle sections below are hidden for now) -->
+      <div class="hm-hero" id="hm-hero">
+        <button type="button" class="hm-orb" id="hm-orb" aria-label="Tap and speak">
+          <span class="hm-orb-ring" aria-hidden="true"></span>
+          <img src="./img/voice-orb.webp" alt="" width="300" height="300">
+        </button>
+        <h1 class="hm-hello" id="hm-hello"></h1>
+        <p class="hm-welcome" id="hm-welcome"></p>
+        <p class="hm-q" id="hm-q"></p>
+        <div class="hm-opts" id="hm-opts">
+          <button type="button" class="hm-opt" data-opt="ride"><span class="hm-oico ride" aria-hidden="true"><svg
+                viewBox="0 0 24 24">
+                <circle cx="5.5" cy="17" r="3" />
+                <circle cx="18.5" cy="17" r="3" />
+                <path d="M8.5 17h6l2.5-6h-4l-2 6M15 6h2.5l1 5" />
+              </svg></span><span data-w="1"></span></button>
+          <button type="button" class="hm-opt" data-opt="earn"><span class="hm-oico earn" aria-hidden="true"><svg
+                viewBox="0 0 24 24">
+                <path d="M7 5h10M7 9h10M15 20 7 9h2.5a4 4 0 0 0 0-8" />
+              </svg></span><span data-w="2"></span></button>
+          <button type="button" class="hm-opt" data-opt="del"><span class="hm-oico del" aria-hidden="true"><svg
+                viewBox="0 0 24 24">
+                <path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5 12 12l9-4.5M12 12v9" />
+              </svg></span><span data-w="3"></span></button>
+          <button type="button" class="hm-opt" data-opt="near"><span class="hm-oico near" aria-hidden="true"><svg
+                viewBox="0 0 24 24">
+                <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
+                <circle cx="12" cy="9.5" r="2.5" />
+              </svg></span><span data-n="0"></span></button>
+        </div>
+        <div class="hm-panel" id="hm-panel" hidden></div>
+        <p class="hm-state" id="hm-state" aria-live="polite"></p>
+      </div>
+      <div class="hm-body">
+
+        <!-- 0. Eyes-Free Voice Turn-by-Turn Navigation -->
+        <article class="hm-card hm-route" id="hm-route-card" aria-labelledby="hm-route-q">
+          <div class="hm-route-top" id="hm-route-top">
+            <div>
+              <h2 class="hm-h" id="hm-route-q" data-h="31">Where would you like to go today?</h2>
+              <p class="hm-route-sub" id="hm-route-sub" data-h="32">Tap the mic or say your destination</p>
+            </div>
+            <button type="button" class="mic-sm hm-route-mic" id="hm-route-mic" aria-label="Say your route">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Active Hands-Free Voice Navigation HUD -->
+          <div class="hm-nav-hud" id="hm-nav-hud" hidden>
+            <div class="hm-nav-head">
+              <span class="hm-nav-live-dot"></span>
+              <span class="hm-nav-live-text">EYES-FREE VOICE NAVIGATION</span>
+              <span class="hm-nav-dest" id="hm-nav-dest">Destination</span>
+            </div>
+
+            <div class="hm-nav-step-card">
+              <div class="hm-nav-maneuver" id="hm-nav-ico">⬆️</div>
+              <div class="hm-nav-instruction">
+                <div class="hm-nav-dist" id="hm-nav-dist">400 m</div>
+                <div class="hm-nav-text" id="hm-nav-text">Head straight on main road</div>
+                <div class="hm-nav-next" id="hm-nav-next">Next: Turn Left at Signal</div>
+              </div>
+            </div>
+
+            <!-- Quick Navigation Actions -->
+            <div class="hm-nav-actions">
+              <button type="button" class="hm-nav-btn hm-nav-repeat" id="hm-nav-repeat">
+                <span>🔊 Repeat</span>
+              </button>
+              <button type="button" class="hm-nav-btn hm-nav-nextstep" id="hm-nav-stepbtn">
+                <span>➡️ Next Turn</span>
+              </button>
+              <a class="hm-nav-btn hm-nav-gmaps" id="hm-nav-gmaps" href="#" target="_blank" rel="noopener">
+                <span>🗺️ Maps</span>
+              </a>
+              <button type="button" class="hm-nav-btn hm-nav-stop" id="hm-nav-stop">
+                <span>✕ End</span>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- 1. Revenue -->
+        <article class="hm-card hm-rev" aria-labelledby="hm-t-today">
+          <h2 class="hm-h green"><span class="hm-ico green" aria-hidden="true"><svg viewBox="0 0 24 24">
+                <path d="M6 4h12M6 9h12M14 20 6 9h3a5 5 0 0 0 0-10" />
+              </svg></span><span id="hm-t-today" data-h="1"></span></h2>
+          <div class="hm-net"><span class="hm-rs">₹</span><b id="hm-net">0</b><span class="hm-netl" data-h="4"></span>
+          </div>
+          <div class="hm-split">
+            <div><span data-h="2"></span><b id="hm-earn">₹0</b></div>
+            <div><span data-h="3"></span><b id="hm-spend">₹0</b></div>
+            <div><span data-h="5"></span><b id="hm-trips">0</b></div>
+          </div>
+          <button type="button" class="hm-mic" id="hm-mic"><svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="12" rx="3" />
+              <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+            </svg><span id="hm-mic-l" data-h="6"></span></button>
+          <p class="hm-heard" id="hm-heard" aria-live="polite"></p>
+          <div class="hm-ask" id="hm-ask" hidden>
+            <p class="hm-askq" data-h="11"></p>
+            <div class="hm-addrow">
+              <input id="hm-amt" type="text" inputmode="numeric" autocomplete="off" aria-label="Amount">
+              <button type="button" class="hm-plus" id="hm-add-e" data-h="2"></button>
+              <button type="button" class="hm-minus" id="hm-add-s" data-h="3"></button>
+            </div>
+          </div>
+          <ul class="hm-list" id="hm-list"></ul>
+        </article>
+
+        <!-- 2. SOS -->
+        <article class="hm-card hm-sos" aria-labelledby="hm-t-sos">
+          <button type="button" class="hm-sosbtn" id="hm-sos"><span class="hm-ring" id="hm-ring"></span><b id="hm-t-sos"
+              data-h="12"></b></button>
+          <div class="hm-sostxt">
+            <p class="hm-sosl" id="hm-sosl" data-h="13"></p>
+            <button type="button" class="hm-call" id="hm-call" data-h="26"></button>
+          </div>
+        </article>
+
+        <div class="hm-grid">
+          <!-- 3. Income receipt -->
+          <button type="button" class="hm-card hm-tile" id="hm-rcpt">
+            <h2 class="hm-h blue"><span class="hm-ico blue" aria-hidden="true"><svg viewBox="0 0 24 24">
+                  <path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4" />
+                </svg></span></h2>
+            <b class="hm-tt" data-h="17"></b>
+            <span class="hm-tv" id="hm-week">₹0</span>
+            <span class="hm-ts" data-h="18"></span>
+          </button>
+          <!-- 4. Vehicle & insurance -->
+          <button type="button" class="hm-card hm-tile" id="hm-veh">
+            <h2 class="hm-h orange"><span class="hm-ico orange" aria-hidden="true"><svg viewBox="0 0 24 24">
+                  <circle cx="5.5" cy="17" r="3" />
+                  <circle cx="18.5" cy="17" r="3" />
+                  <path d="M8.5 17h7l-3-7H9M15 6h3l2 5" />
+                </svg></span></h2>
+            <b class="hm-tt" data-h="20"></b>
+            <span class="hm-tv hm-plate" id="hm-plate">—</span>
+            <span class="hm-ts" id="hm-ins"></span>
           </button>
         </div>
-        <div class="hm-route-res" id="hm-route-res" hidden>
-          <span class="hm-route-ico" id="hm-route-ico">🌤️</span>
-          <div>
-            <b class="hm-route-name" id="hm-route-name"></b>
-            <p class="hm-route-desc" id="hm-route-desc"></p>
+      </div>
+    </section>
+
+    <!-- ============ INCOME RECEIPT ============ -->
+    <section id="receipt" class="screen" aria-labelledby="rc-title">
+      <header class="hm-top">
+        <h1 class="hm-hi" id="rc-title"></h1>
+        <img src="./img/mark.svg" alt="Veloce" class="sf-mark">
+      </header>
+      <div class="hm-body">
+        <div class="rc-tabs" role="tablist">
+          <button type="button" class="rc-tab on" data-days="7" data-h="18"></button>
+          <button type="button" class="rc-tab" data-days="30" data-h="19"></button>
+        </div>
+        <div class="rc-paper" id="rc-paper"></div>
+      </div>
+      <footer class="pf-foot rc-foot">
+        <button type="button" class="btn-ghost" id="rc-back"></button>
+        <button type="button" class="btn-main" id="rc-share"></button>
+      </footer>
+    </section>
+
+    <!-- SOS countdown & safety check -->
+    <div class="sos-over" id="sos-over" hidden>
+      <div class="sos-box">
+        <b class="sos-n" id="sos-n">5</b>
+        <h2 class="sos-title" id="sos-q">Are you okay?</h2>
+        <p class="sos-sub" id="sos-sub">Listening... Say "I am okay" to stop, or "help / accident" to call</p>
+        <div class="sos-btn-row">
+          <button type="button" class="sos-ok-btn" id="sos-cancel">I am okay (Stop SOS)</button>
+          <button type="button" class="sos-call-btn" id="sos-call-now">Call Emergency Contact</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Emergency screen: real call / real SMS, "Sent" only when the server confirms -->
+    <div class="call-over" id="call-over" hidden>
+      <div class="call-box">
+        <div class="call-badge">
+          <span class="call-pulse-dot"></span>
+          <span id="call-badge-text">EMERGENCY</span>
+        </div>
+        <div class="call-avatar" id="call-avatar">📞</div>
+        <h2 class="call-name" id="call-contact-name"></h2>
+        <p class="call-phone" id="call-contact-phone"></p>
+        <div class="call-status" id="call-status"></div>
+        <b class="call-timer" id="call-timer" hidden>00:00</b>
+        <div class="call-sms-card" id="call-sms-card" hidden>
+          <div class="call-sms-head">
+            <span class="sms-badge" id="call-sms-badge"></span>
           </div>
+          <p class="call-sms-text" id="call-sms-msg"></p>
+          <a class="call-sms-link" id="call-sms-map" href="#" target="_blank" rel="noopener" hidden></a>
         </div>
-      </article>
-
-      <!-- 1. Revenue -->
-      <article class="hm-card hm-rev" aria-labelledby="hm-t-today">
-        <h2 class="hm-h green"><span class="hm-ico green" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12M6 9h12M14 20 6 9h3a5 5 0 0 0 0-10"/></svg></span><span id="hm-t-today" data-h="1"></span></h2>
-        <div class="hm-net"><span class="hm-rs">₹</span><b id="hm-net">0</b><span class="hm-netl" data-h="4"></span></div>
-        <div class="hm-split">
-          <div><span data-h="2"></span><b id="hm-earn">₹0</b></div>
-          <div><span data-h="3"></span><b id="hm-spend">₹0</b></div>
-          <div><span data-h="5"></span><b id="hm-trips">0</b></div>
+        <div class="call-actions">
+          <a class="call-act dial" id="call-dial" href="#"></a>
+          <a class="call-act wa" id="call-wa-send" href="#" target="_blank" rel="noopener"></a>
+          <a class="call-act sms" id="call-sms-send" href="#"></a>
+          <a class="call-act e112" id="call-112" href="tel:112"></a>
+          <button type="button" class="call-end-btn" id="call-end"></button>
         </div>
-        <button type="button" class="hm-mic" id="hm-mic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg><span id="hm-mic-l" data-h="6"></span></button>
-        <p class="hm-heard" id="hm-heard" aria-live="polite"></p>
-        <div class="hm-ask" id="hm-ask" hidden>
-          <p class="hm-askq" data-h="11"></p>
-          <div class="hm-addrow">
-            <input id="hm-amt" type="text" inputmode="numeric" autocomplete="off" aria-label="Amount">
-            <button type="button" class="hm-plus" id="hm-add-e" data-h="2"></button>
-            <button type="button" class="hm-minus" id="hm-add-s" data-h="3"></button>
-          </div>
-        </div>
-        <ul class="hm-list" id="hm-list"></ul>
-      </article>
-
-      <!-- 2. SOS -->
-      <article class="hm-card hm-sos" aria-labelledby="hm-t-sos">
-        <button type="button" class="hm-sosbtn" id="hm-sos"><span class="hm-ring" id="hm-ring"></span><b id="hm-t-sos" data-h="12"></b></button>
-        <div class="hm-sostxt"><p class="hm-sosl" id="hm-sosl" data-h="13"></p>
-          <button type="button" class="hm-call" id="hm-call" data-h="26"></button></div>
-      </article>
-
-      <div class="hm-grid">
-        <!-- 3. Income receipt -->
-        <button type="button" class="hm-card hm-tile" id="hm-rcpt">
-          <h2 class="hm-h blue"><span class="hm-ico blue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/></svg></span></h2>
-          <b class="hm-tt" data-h="17"></b>
-          <span class="hm-tv" id="hm-week">₹0</span>
-          <span class="hm-ts" data-h="18"></span>
-        </button>
-        <!-- 4. Vehicle & insurance -->
-        <button type="button" class="hm-card hm-tile" id="hm-veh">
-          <h2 class="hm-h orange"><span class="hm-ico orange" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="17" r="3"/><circle cx="18.5" cy="17" r="3"/><path d="M8.5 17h7l-3-7H9M15 6h3l2 5"/></svg></span></h2>
-          <b class="hm-tt" data-h="20"></b>
-          <span class="hm-tv hm-plate" id="hm-plate">—</span>
-          <span class="hm-ts" id="hm-ins"></span>
-        </button>
       </div>
     </div>
-  </section>
-
-  <!-- ============ INCOME RECEIPT ============ -->
-  <section id="receipt" class="screen" aria-labelledby="rc-title">
-    <header class="hm-top">
-      <h1 class="hm-hi" id="rc-title"></h1>
-      <img src="./img/mark.svg" alt="Veloce" class="sf-mark">
-    </header>
-    <div class="hm-body">
-      <div class="rc-tabs" role="tablist">
-        <button type="button" class="rc-tab on" data-days="7" data-h="18"></button>
-        <button type="button" class="rc-tab" data-days="30" data-h="19"></button>
-      </div>
-      <div class="rc-paper" id="rc-paper"></div>
-    </div>
-    <footer class="pf-foot rc-foot">
-      <button type="button" class="btn-ghost" id="rc-back"></button>
-      <button type="button" class="btn-main" id="rc-share"></button>
-    </footer>
-  </section>
-
-  <!-- SOS countdown & safety check -->
-  <div class="sos-over" id="sos-over" hidden>
-    <div class="sos-box">
-      <b class="sos-n" id="sos-n">5</b>
-      <h2 class="sos-title" id="sos-q">Are you okay?</h2>
-      <p class="sos-sub" id="sos-sub">Listening... Say "I am okay" to stop, or "help / accident" to call</p>
-      <div class="sos-btn-row">
-        <button type="button" class="sos-ok-btn" id="sos-cancel">I am okay (Stop SOS)</button>
-        <button type="button" class="sos-call-btn" id="sos-call-now">Call Emergency Contact</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Emergency screen: real call / real SMS, "Sent" only when the server confirms -->
-  <div class="call-over" id="call-over" hidden>
-    <div class="call-box">
-      <div class="call-badge">
-        <span class="call-pulse-dot"></span>
-        <span id="call-badge-text">EMERGENCY</span>
-      </div>
-      <div class="call-avatar" id="call-avatar">📞</div>
-      <h2 class="call-name" id="call-contact-name"></h2>
-      <p class="call-phone" id="call-contact-phone"></p>
-      <div class="call-status" id="call-status"></div>
-      <b class="call-timer" id="call-timer" hidden>00:00</b>
-      <div class="call-sms-card" id="call-sms-card" hidden>
-        <div class="call-sms-head">
-          <span class="sms-badge" id="call-sms-badge"></span>
-        </div>
-        <p class="call-sms-text" id="call-sms-msg"></p>
-        <a class="call-sms-link" id="call-sms-map" href="#" target="_blank" rel="noopener" hidden></a>
-      </div>
-      <div class="call-actions">
-        <a class="call-act dial" id="call-dial" href="#"></a>
-        <a class="call-act wa" id="call-wa-send" href="#" target="_blank" rel="noopener"></a>
-        <a class="call-act sms" id="call-sms-send" href="#"></a>
-        <a class="call-act e112" id="call-112" href="tel:112"></a>
-        <button type="button" class="call-end-btn" id="call-end"></button>
-      </div>
-    </div>
-  </div>
 
 
 </main>
-<script type="module" src="./js/app.js?v=19"></script>
+<script type="module" src="./js/app.js?v=20"></script>
 </body>
+
 </html>
