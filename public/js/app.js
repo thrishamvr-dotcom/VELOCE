@@ -405,7 +405,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=16').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=17').then((reg) => {
     reg.update();
   }).catch(() => {});
 }
@@ -1484,21 +1484,43 @@ function stopSosWithCancel(cfg, lang) {
 let callTimerInterval = null;
 let callSeconds = 0;
 
-function playRingtone() {
+let sirenInterval = null;
+let sirenCtx = null;
+
+function startSiren() {
+  stopSiren();
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(440, ctx.currentTime);
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    sirenCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = sirenCtx.createOscillator();
+    const gain = sirenCtx.createGain();
+    osc.type = 'sawtooth';
+    gain.gain.setValueAtTime(0.12, sirenCtx.currentTime);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(sirenCtx.destination);
     osc.start();
-    setTimeout(() => {
-      try { osc.stop(); ctx.close(); } catch {}
-    }, 1500);
+
+    let high = false;
+    sirenInterval = setInterval(() => {
+      if (!sirenCtx) return;
+      high = !high;
+      try {
+        osc.frequency.setValueAtTime(high ? 960 : 640, sirenCtx.currentTime);
+      } catch {}
+    }, 280);
   } catch {}
+}
+
+function stopSiren() {
+  clearInterval(sirenInterval);
+  sirenInterval = null;
+  if (sirenCtx) {
+    try { sirenCtx.close(); } catch {}
+    sirenCtx = null;
+  }
+}
+
+function playRingtone() {
+  startSiren();
 }
 
 const SERVER_CALL_VOICE = {
@@ -1520,60 +1542,85 @@ async function triggerEmergencyCall(cfg, lang) {
   if (sosRecognition) { try { sosRecognition.abort(); } catch {} sosRecognition = null; }
   $('sos-over').hidden = true;
 
-  // 1. Open Automated Server Voice Call Screen
+  // 1. Open Dual Emergency Screen
   const s = await getSettings().catch(() => ({}));
   const primaryPhone = s.contacts?.[0]?.phone || s.contactPhone || '+91 98765 43210';
   const primaryName = s.contacts?.[0]?.name || s.contactName || 'Emergency Contact';
   const riderName = s.name || 'a Veloce rider';
+  const cleanNum = primaryPhone.replace(/[^\d+]/g, '');
+  const waNum = cleanNum.replace(/^\+/, '');
 
   $('call-contact-name').textContent = primaryName;
   $('call-contact-phone').textContent = primaryPhone;
-  $('call-status').textContent = 'Dialing automated voice server…';
-  $('call-timer').hidden = true;
+  $('call-status').textContent = 'Dialing Contact & Dispatching GPS Alerts…';
+  $('call-timer').hidden = false;
   $('call-over').hidden = false;
 
-  playRingtone();
+  startSiren();
 
-  // 2. Transmit Live GPS Coordinates & SMS alert in background
+  callSeconds = 0;
+  clearInterval(callTimerInterval);
+  callTimerInterval = setInterval(() => {
+    callSeconds += 1;
+    const mm = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+    const ss = String(callSeconds % 60).padStart(2, '0');
+    $('call-timer').textContent = `${mm}:${ss}`;
+  }, 1000);
+
+  // 2. Transmit Live GPS Coordinates & Prepare One-Tap Dispatches
   here().then(async (c) => {
-    const where = c ? `https://maps.google.com/?q=${c.latitude.toFixed(5)},${c.longitude.toFixed(5)}` : 'https://maps.google.com';
+    const mapUrl = c ? `https://maps.google.com/?q=${c.latitude.toFixed(5)},${c.longitude.toFixed(5)}` : 'https://maps.google.com';
     const linkEl = $('call-sms-map');
     if (linkEl) {
-      linkEl.href = where;
+      linkEl.href = mapUrl;
       linkEl.textContent = c ? `📍 View Live GPS: ${c.latitude.toFixed(4)}, ${c.longitude.toFixed(4)}` : '📍 Live GPS Location Transmitted';
     }
     const msgEl = $('call-sms-msg');
     if (msgEl) {
-      msgEl.textContent = `SOS: Accident reported for ${riderName}. Live location sent to ${primaryPhone}.`;
+      msgEl.textContent = `SOS: Accident reported for ${riderName}. Live GPS location ready for dispatch.`;
     }
+
+    const emergencyMsg = `🚨 *VELOCE SOS EMERGENCY ALERT!*\n` +
+      `Rider: ${riderName}\n` +
+      `Emergency: ⚠️ ACCIDENT REPORTED / CRASH DETECTED\n` +
+      (s.vehicleNo ? `Vehicle: ${s.vehicleNo}\n` : '') +
+      `📍 Live Google Maps Location:\n${mapUrl}\n` +
+      `Please call back or send medical help immediately!`;
+
+    const waLink = $('call-wa-send');
+    if (waLink) {
+      waLink.href = `https://wa.me/${waNum}?text=${encodeURIComponent(emergencyMsg)}`;
+    }
+    const smsLink = $('call-sms-send');
+    if (smsLink) {
+      smsLink.href = `sms:${cleanNum}?body=${encodeURIComponent(emergencyMsg)}`;
+    }
+    const dialLink = $('call-real-dial');
+    if (dialLink) {
+      dialLink.href = `tel:${cleanNum}`;
+    }
+
     if (getToken()) {
       try { await serverSos({ lat: c?.latitude ?? null, lng: c?.longitude ?? null }); } catch {}
     }
   });
 
-  // 3. Connect Automated Voice Call after 1.5 seconds
-  setTimeout(async () => {
-    if ($('call-over').hidden) return;
-    $('call-status').textContent = 'Connected · Automated Alert Speaking…';
-    $('call-timer').hidden = false;
-    callSeconds = 0;
-    clearInterval(callTimerInterval);
-    callTimerInterval = setInterval(() => {
-      callSeconds += 1;
-      const mm = String(Math.floor(callSeconds / 60)).padStart(2, '0');
-      const ss = String(callSeconds % 60).padStart(2, '0');
-      $('call-timer').textContent = `${mm}:${ss}`;
-    }, 1000);
+  // 3. Announce Native Voice Alert Aloud through speaker
+  const voiceMsgFn = SERVER_CALL_VOICE[lang] || SERVER_CALL_VOICE['en-IN'];
+  const voiceMsg = voiceMsgFn(riderName);
+  talk(voiceMsg, lang);
 
-    // Speak automated emergency message aloud in native language
-    const voiceMsgFn = SERVER_CALL_VOICE[lang] || SERVER_CALL_VOICE['en-IN'];
-    const voiceMsg = voiceMsgFn(riderName);
-    await talk(voiceMsg, lang);
-  }, 1500);
+  // 4. Auto-trigger direct cellular call after 1.2 seconds so dialer pops to call other phone
+  setTimeout(() => {
+    if (!$('call-over').hidden) {
+      window.location.href = `tel:${cleanNum}`;
+    }
+  }, 1200);
 }
 
 $('call-end')?.addEventListener('click', () => {
   clearInterval(callTimerInterval);
+  stopSiren();
   $('call-over').hidden = true;
   try { window.speechSynthesis?.cancel(); } catch {}
 });

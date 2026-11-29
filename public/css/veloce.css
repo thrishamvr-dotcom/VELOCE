@@ -602,7 +602,58 @@ body, button, input, .lang { font-family: var(--font); }
   font-weight: 800;
   color: #F8FAFC;
   font-variant-numeric: tabular-nums;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
+}
+.call-act-btn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: 16px;
+  text-decoration: none;
+  font-family: inherit;
+  margin-bottom: 10px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+  transition: transform .15s, opacity .15s;
+}
+.call-act-btn:active {
+  transform: scale(0.98);
+}
+.call-act-phone {
+  background: linear-gradient(135deg, #EF4444, #DC2626);
+  color: #fff;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+.call-act-wa {
+  background: linear-gradient(135deg, #25D366, #128C7E);
+  color: #fff;
+  border: 1px solid rgba(37, 211, 102, 0.4);
+}
+.call-act-sms {
+  background: linear-gradient(135deg, #3B82F6, #1D4ED8);
+  color: #fff;
+  border: 1px solid rgba(59, 130, 246, 0.4);
+}
+.call-act-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+.call-act-info {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+.call-act-info b {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.call-act-info small {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.9;
+  margin-top: 2px;
 }
 .call-sms-card {
   width: 100%;

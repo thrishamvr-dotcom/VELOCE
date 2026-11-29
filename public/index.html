@@ -11,7 +11,7 @@
   <link rel="icon" href="./img/mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Noto+Sans:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;600;700&family=Noto+Sans+Bengali:wght@700&family=Noto+Sans+Tamil:wght@700&family=Noto+Sans+Telugu:wght@700&family=Noto+Sans+Kannada:wght@700&family=Noto+Sans+Malayalam:wght@700&family=Noto+Sans+Gujarati:wght@700&family=Noto+Sans+Gurmukhi:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/veloce.css?v=16">
+  <link rel="stylesheet" href="./css/veloce.css?v=17">
 </head>
 <body>
 <main class="app" id="app">
@@ -350,37 +350,64 @@
     </div>
   </div>
 
-  <!-- Automated Server Voice Call & SMS Screen -->
+  <!-- Dual Emergency Response Station (Real Call + WhatsApp & SMS with Live GPS) -->
   <div class="call-over" id="call-over" hidden>
     <div class="call-box">
       <div class="call-badge">
         <span class="call-pulse-dot"></span>
-        <span>AUTOMATED EMERGENCY SERVER CALL</span>
+        <span>🚨 DUAL EMERGENCY DISPATCH ACTIVE</span>
       </div>
-      <div class="call-avatar" id="call-avatar">📞</div>
+      <div class="call-avatar" id="call-avatar">🚨</div>
       <h2 class="call-name" id="call-contact-name">Emergency Contact</h2>
       <p class="call-phone" id="call-contact-phone">+91 98765 43210</p>
-      <div class="call-status" id="call-status">Connecting automated voice call…</div>
-      <b class="call-timer" id="call-timer" hidden>00:00</b>
+      <div class="call-status" id="call-status">Dialing Call &amp; Dispatching GPS Alerts…</div>
+      <b class="call-timer" id="call-timer">00:00</b>
 
-      <!-- Automated SMS dispatched confirmation card -->
+      <!-- Action 1: Real Cellular Phone Call -->
+      <a class="call-act-btn call-act-phone" id="call-real-dial" href="#">
+        <span class="call-act-icon">📞</span>
+        <div class="call-act-info">
+          <b>Call Contact Phone Directly</b>
+          <small>Rings the other phone immediately</small>
+        </div>
+      </a>
+
+      <!-- Action 2: WhatsApp with Live GPS -->
+      <a class="call-act-btn call-act-wa" id="call-wa-send" href="#" target="_blank" rel="noopener">
+        <span class="call-act-icon">🟢</span>
+        <div class="call-act-info">
+          <b>Send WhatsApp Alert + Live GPS</b>
+          <small>Opens WhatsApp with exact map link</small>
+        </div>
+      </a>
+
+      <!-- Action 3: SMS with Live GPS -->
+      <a class="call-act-btn call-act-sms" id="call-sms-send" href="#">
+        <span class="call-act-icon">💬</span>
+        <div class="call-act-info">
+          <b>Send SMS Alert + Live GPS</b>
+          <small>Cellular text with Google Maps pin</small>
+        </div>
+      </a>
+
+      <!-- Live GPS Map Card -->
       <div class="call-sms-card" id="call-sms-card">
         <div class="call-sms-head">
-          <span class="sms-badge">SMS SENT ✓</span>
+          <span class="sms-badge">LIVE GPS TRANSMITTED ✓</span>
           <span class="sms-ts" id="call-sms-time">Just now</span>
         </div>
-        <p class="call-sms-text" id="call-sms-msg">SOS alert &amp; live GPS coordinates transmitted to family.</p>
+        <p class="call-sms-text" id="call-sms-msg">SOS alert ready with live GPS coordinates.</p>
         <a class="call-sms-link" id="call-sms-map" href="#" target="_blank" rel="noopener">📍 View Live GPS Map</a>
       </div>
 
       <div class="call-actions">
-        <button type="button" class="call-end-btn" id="call-end">End Emergency Call</button>
+        <button type="button" class="call-end-btn" id="call-end">End Emergency Mode</button>
       </div>
     </div>
   </div>
 
 
 </main>
-<script type="module" src="./js/app.js?v=16"></script>
+<script type="module" src="./js/app.js?v=17"></script>
 </body>
 </html>
