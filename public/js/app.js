@@ -427,7 +427,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=21').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=22').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -1200,11 +1200,11 @@ function listenRouteBrowser(lang = 'en-IN') {
 
 function extractPlace(raw) {
   let s = String(raw).trim();
-  s = s.replace(/^(i['’]?m|i am|we['’]?re|we are)?\s*(planning\s+to\s+go|going|heading|travelling|traveling|riding)\s*(to|towards)?\s*/i, '');
+  s = s.replace(/^(i['’]?m|i am|we['’]?re|we are)?\s*(planning\s+to\s+go|going|heading|travelling|traveling|riding)?\s*(to|towards)?\s*/i, '');
   s = s.replace(/^(to|towards)\s+/i, '');
-  s = s.replace(/^(ഞാൻ|ഞങ്ങൾ)?\s*(പോകാൻ\s+ഉദ്ദേശിക്കുന്നത്|പോകുന്നത്|പോകാൻ\s+പ്ലാൻ\s+ചെയ്യുന്നത്)\s*/u, '');
-  s = s.replace(/(ലേക്ക്|ഇലേക്ക്|ആണ്\s+പോകുന്നത്|പോകുന്നു)$/u, '');
-  s = s.replace(/^(मैं|हम)?\s*(जा\s+रहे\s+हैं|जाना\s+चाहते\s+हैं|जा\s+रहा\s+हूँ)\s*/u, '');
+  s = s.replace(/^(ഞാൻ|ഞങ്ങൾ)?\s*(പോകാൻ\s+ഉദ്ദേശിക്കുന്നത്|പോകുന്നത്|പോകാൻ\s+പ്ലാൻ\s+ചെയ്യുന്നത്)?\s*/u, '');
+  s = s.replace(/(ലേക്ക്|ഇലേക്ക്|യിലേക്ക്|റ്റേക്ക്|ത്തേക്ക്)?\s*(ആണ്\s+പോകുന്നത്|പോകുന്നു|പോകാൻ)?$/u, '');
+  s = s.replace(/^(मैं|हम)?\s*(जा\s+रहे\s+हैं|जाना\s+चाहते\s+हैं|जा\s+रहा\s+हूँ)?\s*/u, '');
   return s.trim() || raw.trim();
 }
 
@@ -1398,7 +1398,17 @@ async function showRouteReview(route, lang = 'en-IN') {
 function wireRouteVoice() {
   if (hmRouteWired) return;
   hmRouteWired = true;
-  $('hm-route-mic').addEventListener('click', () => orbListen('dest'));
+  $('hm-route-mic')?.addEventListener('click', () => orbListen('dest'));
+  $('hm-dest-go')?.addEventListener('click', () => {
+    const val = $('hm-dest-input')?.value?.trim();
+    if (val) startRide(val);
+  });
+  $('hm-dest-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const val = $('hm-dest-input')?.value?.trim();
+      if (val) startRide(val);
+    }
+  });
 }
 
 async function startHome() {
@@ -2204,23 +2214,24 @@ document.querySelectorAll('#hm-opts .hm-opt').forEach((b) => b.addEventListener(
 
 // ---------- 1. Start a ride ----------
 async function askDestination() {
-  if (hm.s.ride?.to) { showRide(hm.s.ride.to, true); return; }
+  if (hm.s.ride?.to) { startRideMode(hm.s.ride.to); return; }
   closePanel();
   const card = $('hm-route-card');
-  if (card.parentElement !== $('hm-hero')) $('hm-hero').insertBefore(card, $('hm-panel'));
-  card.hidden = false;
-  $('hm-route-res').hidden = true;
-  $('hm-route-sub').textContent = hT(32);
+  if (card) {
+    if (card.parentElement !== $('hm-hero')) $('hm-hero').insertBefore(card, $('hm-panel'));
+    card.hidden = false;
+  }
+  const sub = $('hm-route-sub');
+  if (sub) sub.textContent = hT(32);
   await talk(hT(31), pf.lang);
   orbListen('dest');
 }
 async function startRide(raw) {
   const place = extractPlace(String(raw || ''));
   if (!place) return;
-  await showRouteWeather(place);
   hm.s.ride = { to: place, startedAt: new Date().toISOString() };
   try { await saveSettings({ ride: hm.s.ride }); } catch { /* storage unavailable */ }
-  showRide(place, false);
+  // Open Ride Mode immediately without any network lag or dead element exceptions!
   startRideMode(place);
 }
 function showRide(place, speakIt) {
@@ -2376,20 +2387,12 @@ function weatherWords(w, lang) {
   return w.day ? pack.day[0] : pack.night[0];                                     // clear
 }
 async function showRouteWeather(place) {
-  const res = $('hm-route-res');
-  $('hm-route-name').textContent = place;
-  $('hm-route-desc').textContent = '';
-  $('hm-route-ico').textContent = '📍';
-  res.hidden = false;
-  let w = null;
-  try { w = await realWeather(place); } catch { w = null; }
-  if (!w) { await talk(wT(5, { d: place }), pf.lang); return; } // no data: never make weather up
-  const item = weatherWords(w, pf.lang);
-  const pack = ROUTE_CONDITIONS[pf.lang] || ROUTE_CONDITIONS['en-IN'];
-  $('hm-route-ico').textContent = item.ico;
-  $('hm-route-name').textContent = `${place} · ${w.temp}°C (${item.desc})`;
-  $('hm-route-desc').textContent = `${item.tip}.`;
-  await talk(pack.review(place, w.temp, item.desc, item.tip), pf.lang);
+  try {
+    const res = $('hm-route-res');
+    if (res) res.hidden = false;
+    const name = $('hm-route-name');
+    if (name) name.textContent = place;
+  } catch {}
 }
 
 // "Not okay" in 10 languages: always means help, never cancel

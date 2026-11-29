@@ -956,6 +956,41 @@ body, button, input, .lang { font-family: var(--font); }
 .hm-route-name { display: block; font-size: 14px; color: #1F4C78; }
 .hm-route-desc { margin: 3px 0 0; font-size: 13px; line-height: 1.4; color: #111318; }
 
+.hm-route-input-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.hm-dest-input {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #CBD5E1;
+  background: #F8FAFC;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0F172A;
+  outline: none;
+}
+.hm-dest-input:focus {
+  border-color: #2563EB;
+  background: #fff;
+}
+.hm-dest-go {
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 0;
+  background: #2563EB;
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 /* ===== Honest emergency screen ===== */
 .call-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; }
 .call-act { display: flex; align-items: center; justify-content: center; min-height: 58px; border-radius: 16px; font-family: var(--font); font-size: 18px; font-weight: 800; color: #fff; text-decoration: none; }

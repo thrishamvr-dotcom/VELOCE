@@ -14,7 +14,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Noto+Sans:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;600;700&family=Noto+Sans+Bengali:wght@700&family=Noto+Sans+Tamil:wght@700&family=Noto+Sans+Telugu:wght@700&family=Noto+Sans+Kannada:wght@700&family=Noto+Sans+Malayalam:wght@700&family=Noto+Sans+Gujarati:wght@700&family=Noto+Sans+Gurmukhi:wght@700&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="./css/veloce.css?v=21">
+  <link rel="stylesheet" href="./css/veloce.css?v=22">
 </head>
 
 <body>
@@ -381,9 +381,13 @@
         <!-- 0. Eyes-Free Voice Turn-by-Turn Navigation -->
         <article class="hm-card hm-route" id="hm-route-card" aria-labelledby="hm-route-q">
           <div class="hm-route-top" id="hm-route-top">
-            <div>
+            <div style="flex: 1;">
               <h2 class="hm-h" id="hm-route-q" data-h="31">Where would you like to go today?</h2>
               <p class="hm-route-sub" id="hm-route-sub" data-h="32">Tap the mic or say your destination</p>
+              <div class="hm-route-input-row">
+                <input type="text" id="hm-dest-input" class="hm-dest-input" placeholder="e.g. Thalassery / കോഴിക്കോട്">
+                <button type="button" id="hm-dest-go" class="hm-dest-go">Start ➔</button>
+              </div>
             </div>
             <button type="button" class="mic-sm hm-route-mic" id="hm-route-mic" aria-label="Say your route">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -554,7 +558,7 @@
 
 
 </main>
-<script type="module" src="./js/app.js?v=21"></script>
+<script type="module" src="./js/app.js?v=22"></script>
 </body>
 
 </html>
