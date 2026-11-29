@@ -3,7 +3,7 @@
 // "bachao" (SOS, cancel by voice), "pahunch gaya" (ride done -> asks the earnings).
 // Web limits: the screen stays on (Wake Lock) and Veloce must stay open; listening pauses while Veloce speaks.
 
-import { nearbyIntent, answerNearby, getPosition, geocode, routeInfo, sayDist, sayMin, mapsLink, fetchLiveNavigationRoute } from './nearby.js';
+import { nearbyIntent, answerNearby, getPosition, geocode, routeInfo, sayDist, sayMin, mapsLink, fetchLiveNavigationRoute, noteFix } from './nearby.js';
 import { answerAsk, QUESTION, PLACE_CUE } from './ask.js';
 
 // [0 title, 1 listening, 2 speaking, 3 paused, 4 pause mic, 5 resume mic, 6 end ride, 7 hint,
@@ -23,9 +23,9 @@ const R = {
 const rT = (lang, i) => (R[lang] || R['en-IN'])[i];
 
 // What the rider may say during a ride (10 languages + English/Hinglish)
-const SOS_WORDS = /\bsos\b|\bhelp\b|bachao|bachaao|emergency|accident|बचाओ|मदद करो|इमरजेंसी|एक्सीडेंट|वाचवा|অ্যাক্সিডেন্ট|বাঁচাও|காப்பாற்று|விபத்து|కాపాడండి|కాపాడు|ప్రమాదం|ಕಾಪಾಡಿ|ಅಪಘಾತ|രക്ഷിക്കൂ|രക്ഷിക്കണേ|അപകടം|બચાવો|અકસ્માત|ਬਚਾਓ|ਹਾਦਸਾ/i;
+export const SOS_WORDS = /\bsos\b|\bhelp\b|bachao|bachaao|emergency|accident|बचाओ|मदद करो|इमरजेंसी|एक्सीडेंट|वाचवा|অ্যাক্সিডেন্ট|বাঁচাও|காப்பாற்று|விபத்து|కాపాడండి|కాపాడు|ప్రమాదం|ಕಾಪಾಡಿ|ಅಪಘಾತ|രക്ഷിക്കൂ|രക്ഷിക്കണേ|അപകടം|બચાવો|અકસ્માત|ਬਚਾਓ|ਹਾਦਸਾ/i;
 const CANCEL_WORDS = /cancel|\bstop\b|ruko|\bnahi\b|\bno\b|theek hoon|thik hoon|i'?m ok|रुको|नहीं|ठीक हूँ|रद्द|थांबा|নাহ|বাতিল|ঠিক আছি|வேண்டாம்|நிறுத்து|சரியாக இருக்கிறேன்|వద్దు|ఆపు|బాగున్నాను|ಬೇಡ|ನಿಲ್ಲಿಸಿ|ಚೆನ್ನಾಗಿದ್ದೇನೆ|വേണ്ട|നിർത്തൂ|കുഴപ്പമില്ല|ના|રોકો|ઠીક છું|ਨਹੀਂ|ਰੁਕੋ|ਠੀਕ ਹਾਂ/i;
-const DONE_WORDS = /ride done|ride over|reached|delivered|pahunch gaya|pahuch gaya|ho gaya|पहुँच गया|पहुंच गया|डिलीवर|पोहोचलो|পৌঁছে গেছি|வந்துவிட்டேன்|சேர்ந்தேன்|చేరుకున్నాను|ತಲುಪಿದೆ|എത്തി|ഡെലിവർ ചെയ്തു|પહોંચી ગયો|ਪਹੁੰਚ ਗਿਆ/i;
+const DONE_WORDS = /ride done|ride over|reached|delivered|pahunch gaya|pahuch gaya|ho gaya|पहुँच गया|पहुंच गया|डिलीवर|पोहोचलो|পৌঁছে গেছি|வந்துவிட்டேன்|சேர்ந்தேன்|చేరుకున్నాను|ತಲುಪಿದೆ|എത്തി|ഡെലിവർ ചെയ്തു|પહોંચી ગયો|ਪਹੁੰਚ ਗਿਆ|delivery done|डिलिव्हर|झाली|झाले|ডেলিভারি|হয়ে গেছে|டெலிவரி|முடிந்தது|డెలివరీ|అయిపోయింది|ಡೆಲಿವರಿ|ಆಯಿತು|ഡെലിവറി|കഴിഞ്ഞു|ડિલિવરી|થઈ ગયું|ਡਿਲੀਵਰੀ|ਹੋ ਗਿਆ/i;
 const MUTE_WORDS = /mic (off|band)|stop listening|be quiet|chup|माइक बंद|चुप|मायक बंद|মাইক বন্ধ|மைக் ஆஃப்|మైక్ ఆఫ్|ಮೈಕ್ ಆಫ್|മൈക്ക് ഓഫ്|માઇક બંધ|ਮਾਈਕ ਬੰਦ/i;
 
 const NEXT_TURN_WORDS = /\b(next|turn|ahead|forward|after\s*this|agla|kahan\s*mudna)\b|അടുത്തത്|എങ്ങോട്ട്|തിരിയണം|അടുത്ത\s*ടേൺ|आगे|अगला|किधर|कहाँ\s*मुड़ना|அடுத்து|எங்கே\s*திரும்ப|ಮುಂದೆ|తర్వాత|পরের/i;
@@ -583,6 +583,7 @@ export function openRideMode(ctx) {
     try {
       st.watchId = navigator.geolocation.watchPosition((pos) => {
         const { latitude, longitude } = pos.coords;
+        noteFix(latitude, longitude); // keeps answers instant (no waiting for a new GPS fix)
         if (lastLat != null && lastLng != null) {
           const dLat = (latitude - lastLat) * 111320;
           const dLng = (longitude - lastLng) * 111320 * Math.cos(latitude * Math.PI / 180);

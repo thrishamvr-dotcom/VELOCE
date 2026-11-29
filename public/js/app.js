@@ -4,7 +4,7 @@ import { getSettings, saveSettings, addEntry, getToday, getRange } from './stora
 import { setToken, getToken, syncNow, pushProfile, sendSos as serverSos, makeReceipt, logout } from './sync.js';
 import { parseEntry, parseIntent } from './parser.js';
 import { nearbyIntent, answerNearby, nT, KINDS, kindName, getPosition, geocode } from './nearby.js';
-import { openRideMode, rideTitle } from './ridemode.js';
+import { openRideMode, rideTitle, SOS_WORDS as SOS_ANY_LANG } from './ridemode.js';
 import { answerAsk, QUESTION, PLACE_CUE } from './ask.js';
 import { renderDeliveries, announceNext, stopHeard } from './deliveries.js';
 import { listen, speak } from './voice.js';
@@ -439,7 +439,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=28').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=29').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -1938,6 +1938,17 @@ function startSosListening(cfg, lang) {
           return;
         }
       };
+      // Chrome stops listening after a few silent seconds: keep listening until SOS is cancelled or escalates
+      const me = sosRecognition;
+      sosRecognition.onend = () => {
+        if (sosRecognition !== me || sosCancelled || $('sos-over').hidden) return;
+        const again = () => {
+          if (sosRecognition !== me || sosCancelled || $('sos-over').hidden) return;
+          if (speakingNow > 0) { setTimeout(again, 400); return; } // never listen to our own voice
+          startSosListening(cfg, lang);
+        };
+        setTimeout(again, 300);
+      };
       sosRecognition.start();
     } catch { /* mic unavailable */ }
   }
@@ -2272,7 +2283,7 @@ async function orbListen(mode = 'menu', { quiet = false } = {}) {
 async function routeHeard(heard, { quiet = false } = {}) {
   const hasNumber = /\d/.test(heard);
   const intent = parseIntent(heard);
-  if (intent === 'sos') { startSosCountdown(); return; }
+  if (intent === 'sos' || SOS_ANY_LANG.test(heard)) { startSosCountdown(); return; } // "bachao", "രക്ഷിക്കൂ"… in every language
   // A screenshot route is running: "call", "navigate", "done", "next" act on the current stop
   const stop0 = getDeliveries()[0];
   if (stop0 && (stop0.phone || stop0.address) && (await stopHeard(delCtx(), heard))) return;

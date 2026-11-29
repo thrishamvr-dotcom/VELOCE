@@ -91,12 +91,20 @@ export function nearbyIntent(text, { rideTo } = {}) {
 
 // ---------- location + network helpers ----------
 let lastFix = null;
+// Ride mode's live GPS (watchPosition) reports every fix here, so answers never wait for a new satellite fix
+export function noteFix(lat, lon) { if (Number.isFinite(lat) && Number.isFinite(lon)) lastFix = { lat, lon, at: Date.now() }; }
 export function getPosition() {
   return new Promise((resolve, reject) => {
+    // A fix from the last 20 s is good enough for "nearest petrol pump": answer at once
+    if (lastFix && Date.now() - lastFix.at < 20e3) { resolve(lastFix); return; }
     if (!navigator.geolocation) { reject(Object.assign(new Error('no gps'), { code: 'nogps' })); return; }
+    let done = false;
+    const finish = (fn) => { if (!done) { done = true; fn(); } };
+    // Phones can take 5-10 s for a fresh high-accuracy fix: after 3 s use the last known one (if under 5 min old)
+    setTimeout(() => { if (lastFix && Date.now() - lastFix.at < 5 * 60e3) finish(() => resolve(lastFix)); }, 3000);
     navigator.geolocation.getCurrentPosition(
-      (p) => { lastFix = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; resolve(lastFix); },
-      (e) => (lastFix && Date.now() - lastFix.at < 5 * 60e3 ? resolve(lastFix) : reject(Object.assign(new Error('gps'), { code: e?.code === 1 ? 'denied' : 'nogps' }))),
+      (p) => { lastFix = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; finish(() => resolve(lastFix)); },
+      (e) => finish(() => (lastFix && Date.now() - lastFix.at < 5 * 60e3 ? resolve(lastFix) : reject(Object.assign(new Error('gps'), { code: e?.code === 1 ? 'denied' : 'nogps' })))),
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
     );
   });
