@@ -432,7 +432,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=25').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=26').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -2339,6 +2339,7 @@ function delCtx() {
     get: getDeliveries, set: setDeliveries,
     onDone: (id) => finishJob('delivery', id),
     onAddByVoice: askDelivery,
+    onStartRoute: (d) => startDeliveryRide(d),
     listenStop: () => orbListen('stop'),
     open: (url, newTab) => { const a = document.createElement('a'); a.href = url; if (newTab) { a.target = '_blank'; a.rel = 'noopener'; } a.click(); },
   };
@@ -2371,10 +2372,24 @@ async function openNearbyMenu() {
 }
 
 // =================== Ride mode (always listening during a ride, see ridemode.js) ===================
-function startRideMode(place) {
+// Delivery route: ride mode (with turn-by-turn) straight to this stop; ending the ride = delivered -> amount -> next stop
+async function startDeliveryRide(d) {
+  const place = d.place || d.address;
+  if (!place) return;
+  hm.s.ride = { to: place, startedAt: new Date().toISOString(), deliveryId: d.id };
+  try { await saveSettings({ ride: hm.s.ride }); } catch { /* storage unavailable */ }
+  startRideMode(place, {
+    onEnd: async () => {
+      hm.s.ride = null;
+      try { await saveSettings({ ride: null }); } catch { /* ignore */ }
+      finishJob('delivery', d.id);
+    },
+  });
+}
+function startRideMode(place, { onEnd } = {}) {
   openRideMode({
     lang: pf.lang, place, talk, el, btn, appRoot: $('app'),
-    onEnd: () => finishJob('ride'),
+    onEnd: onEnd || (() => finishJob('ride')),
     onSos: () => startSosCountdown(),
     onCancelSos: () => $('sos-cancel').click(),
     sosActive: () => !$('sos-over').hidden,
