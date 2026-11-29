@@ -405,7 +405,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=17').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=18').then((reg) => {
     reg.update();
   }).catch(() => {});
 }
@@ -1475,8 +1475,10 @@ sosBtn?.addEventListener('contextmenu', (e) => e.preventDefault());
 function stopSosWithCancel(cfg, lang) {
   sosCancelled = true;
   clearInterval(sosTick);
+  stopSiren();
   if (sosRecognition) { try { sosRecognition.abort(); } catch {} sosRecognition = null; }
   $('sos-over').hidden = true;
+  $('call-over').hidden = true;
   toast(cfg.stopped);
   talk(cfg.stopped, lang);
 }
@@ -1486,42 +1488,73 @@ let callSeconds = 0;
 
 let sirenInterval = null;
 let sirenCtx = null;
+let sirenOsc = null;
+let sirenGain = null;
+let sirenTimeout = null;
+
+function stopSiren() {
+  if (sirenTimeout) {
+    clearTimeout(sirenTimeout);
+    sirenTimeout = null;
+  }
+  if (sirenInterval) {
+    clearInterval(sirenInterval);
+    sirenInterval = null;
+  }
+  if (sirenGain && sirenCtx) {
+    try { sirenGain.gain.setValueAtTime(0, sirenCtx.currentTime); } catch {}
+  }
+  if (sirenOsc) {
+    try {
+      sirenOsc.stop();
+      sirenOsc.disconnect();
+    } catch {}
+    sirenOsc = null;
+  }
+  if (sirenCtx) {
+    try { sirenCtx.close(); } catch {}
+    sirenCtx = null;
+  }
+  sirenGain = null;
+  try { window.speechSynthesis?.cancel(); } catch {}
+}
 
 function startSiren() {
   stopSiren();
   try {
     sirenCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = sirenCtx.createOscillator();
-    const gain = sirenCtx.createGain();
-    osc.type = 'sawtooth';
-    gain.gain.setValueAtTime(0.12, sirenCtx.currentTime);
-    osc.connect(gain);
-    gain.connect(sirenCtx.destination);
-    osc.start();
+    sirenOsc = sirenCtx.createOscillator();
+    sirenGain = sirenCtx.createGain();
+    sirenOsc.type = 'sawtooth';
+    sirenGain.gain.setValueAtTime(0.10, sirenCtx.currentTime);
+    sirenOsc.connect(sirenGain);
+    sirenGain.connect(sirenCtx.destination);
+    sirenOsc.start();
 
     let high = false;
     sirenInterval = setInterval(() => {
-      if (!sirenCtx) return;
+      if (!sirenCtx || !sirenOsc) return;
       high = !high;
       try {
-        osc.frequency.setValueAtTime(high ? 960 : 640, sirenCtx.currentTime);
+        sirenOsc.frequency.setValueAtTime(high ? 960 : 640, sirenCtx.currentTime);
       } catch {}
     }, 280);
-  } catch {}
-}
 
-function stopSiren() {
-  clearInterval(sirenInterval);
-  sirenInterval = null;
-  if (sirenCtx) {
-    try { sirenCtx.close(); } catch {}
-    sirenCtx = null;
-  }
+    // Auto-silence after 10 seconds so it never plays endlessly
+    sirenTimeout = setTimeout(() => {
+      stopSiren();
+    }, 10000);
+  } catch {}
 }
 
 function playRingtone() {
   startSiren();
 }
+
+// Stop siren immediately if user switches apps or cuts call
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopSiren(); });
+window.addEventListener('pagehide', () => { stopSiren(); });
+window.addEventListener('blur', () => { stopSiren(); });
 
 const SERVER_CALL_VOICE = {
   'ml-IN': (name) => `ശ്രദ്ധിക്കുക! വെയ്ലോച്ചെ റൈഡർ ${name}-ൽ നിന്ന് അടിയന്തര കോൾ. അപകടം റിപ്പോർട്ട് ചെയ്തിരിക്കുന്നു. ലൈവ് ലൊക്കേഷൻ എസ്.എം.എസ് വഴി അയച്ചിട്ടുണ്ട്. ദയവായി ഉടൻ സഹായിക്കുക.`,
@@ -1624,6 +1657,10 @@ $('call-end')?.addEventListener('click', () => {
   $('call-over').hidden = true;
   try { window.speechSynthesis?.cancel(); } catch {}
 });
+
+$('call-real-dial')?.addEventListener('click', () => { stopSiren(); });
+$('call-wa-send')?.addEventListener('click', () => { stopSiren(); });
+$('call-sms-send')?.addEventListener('click', () => { stopSiren(); });
 
 $('sos-cancel')?.addEventListener('click', () => {
   const lang = pf.lang || hm.s.lang || 'en-IN';
