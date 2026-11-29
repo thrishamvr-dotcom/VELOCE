@@ -522,9 +522,14 @@ export function openRideMode(ctx) {
   st.onSpeak = (e) => {
     if (!st) return;
     st.speaking = !!e.detail;
-    if (st.speaking) { stopRec(); setState('speaking'); }
-    else if (st.paused) setState('paused');
-    else setTimeout(startRec, 350);
+    if (st.speaking) {
+      setState('speaking');
+    } else if (st.paused) {
+      setState('paused');
+    } else {
+      setState('listening');
+      if (!st.rec) startRec();
+    }
   };
   window.addEventListener('veloce-speaking', st.onSpeak);
   st.onVis = () => { if (document.visibilityState === 'visible' && st) { keepAwake(); startRec(); } };
@@ -654,17 +659,34 @@ async function keepAwake() {
 
 // ---------- the always-on listening loop ----------
 function startRec() {
-  if (!st || !st.active || st.paused || st.speaking || st.rec || !SR) return;
+  if (!st || !st.active || st.paused || st.rec || !SR) return;
   // During the "Are you okay?" check (and the emergency screen) that screen owns the mic
   if (st.ctx.sosActive() || st.ctx.emergencyOpen?.()) { setTimeout(startRec, 1000); return; }
   const rec = new SR();
   rec.lang = st.ctx.lang;
   rec.continuous = true;       // longest sessions Chrome allows -> fewer restarts (and fewer beeps)
-  rec.interimResults = false;
+  rec.interimResults = true;   // instant detection for barge-in voice interruption
   rec.maxAlternatives = 1;
 
+  rec.onspeechstart = () => {
+    // BARGE-IN: If assistant is speaking when rider speaks, immediately interrupt!
+    try { window.speechSynthesis?.cancel(); } catch {}
+    try { st?.ctx?.interruptSpeech?.(); } catch {}
+    try { st?.ctx?.interrupt?.(); } catch {}
+    if (st && st.speaking) {
+      st.speaking = false;
+      setState('listening');
+    }
+  };
+
   rec.onresult = (e) => {
-    if (!st || st.speaking) return; // never act on our own voice
+    try { window.speechSynthesis?.cancel(); } catch {}
+    try { st?.ctx?.interruptSpeech?.(); } catch {}
+    try { st?.ctx?.interrupt?.(); } catch {}
+    if (st && st.speaking) {
+      st.speaking = false;
+      setState('listening');
+    }
     for (let i = e.resultIndex; i < e.results.length; i += 1) {
       if (e.results[i].isFinal) handle(String(e.results[i][0].transcript || '').trim());
     }

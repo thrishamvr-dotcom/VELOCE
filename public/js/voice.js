@@ -100,11 +100,11 @@ async function sarvamAvailable() {
 let active = null; // { abort() } for the current listen
 let speaking = null; // { abort() } for the current speak
 
-function stopListening() {
+export function stopListening() {
   if (active) active.abort();
 }
 
-function stopSpeaking() {
+export function stopSpeaking() {
   if (speaking) speaking.abort();
   try { globalThis.speechSynthesis?.cancel(); } catch { /* ignore */ }
 }

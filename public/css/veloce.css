@@ -1038,5 +1038,91 @@ body, button, input, .lang { font-family: var(--font); }
 .dl-leg { font-size: 13px; font-weight: 700; color: #2F6BD8; padding-left: 6px; }
 .dl-stopn { font-size: 15px; font-weight: 800; color: #111318; white-space: pre; }
 .dl-map { height: 220px; border-radius: 12px; overflow: hidden; }
+
+/* Theme Toggle Button */
+.btn-theme-toggle {
+  width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,0.12);
+  background: rgba(255,255,255,0.85); display: flex; align-items: center; justify-content: center;
+  font-size: 20px; cursor: pointer; transition: transform .2s, background .2s;
+  backdrop-filter: blur(8px);
+}
+.btn-theme-toggle:active { transform: scale(.92); }
+
+/* Settings option in dashboard */
+.hm-oico.settings { background: #EEF2F6; color: #374151; }
+.hm-opt-settings { grid-column: span 2; }
+
+/* Settings Panel & Cards */
+.st-panel { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+.st-card { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.st-title { font-size: 15px; font-weight: 800; color: #1E293B; display: flex; align-items: center; justify-content: space-between; margin: 0; }
+.st-row { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: #475569; }
+.st-row b { color: #0F172A; font-weight: 700; }
+.st-theme-opts { display: flex; gap: 8px; margin-top: 4px; }
+.st-theme-btn { flex: 1; min-height: 40px; border-radius: 10px; border: 1.5px solid #CBD5E1; background: #fff; font-size: 14px; font-weight: 700; color: #334155; cursor: pointer; }
+.st-theme-btn.active { border-color: #2F6BD8; background: #EBF2FE; color: #2F6BD8; }
+.st-edit-btn { align-self: flex-start; margin-top: 4px; font-size: 13px; font-weight: 700; color: #2F6BD8; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+
+/* ================= Dark Mode ================= */
+body.dark-mode {
+  --navy: #4B85C2;
+  --navy-dk: #89B3DE;
+  --navy-lt: #669FD8;
+  --silver: #2A3644;
+  --ink: #F1F5F9;
+  --paper: #0F172A;
+  --muted: #94A3B8;
+  --amber: #F6AD55;
+  background: #090D13 !important;
+  color: #F1F5F9 !important;
+}
+body.dark-mode .app { background: #090D13; color: #F1F5F9; }
+body.dark-mode .screen { background: #090D13; color: #F1F5F9; }
+body.dark-mode #home { background: #090D13; }
+body.dark-mode #home::before { opacity: .22; filter: brightness(.6); }
+body.dark-mode .hm-top,
+body.dark-mode .pf-top,
+body.dark-mode .sf-top { background: transparent; }
+body.dark-mode .hm-hello,
+body.dark-mode .hm-hi,
+body.dark-mode .hm-q,
+body.dark-mode .hm-h,
+body.dark-mode .pf-q,
+body.dark-mode .sf-title,
+body.dark-mode .sf-h,
+body.dark-mode .dl-name,
+body.dark-mode .nb-row b,
+body.dark-mode .hm-ph { color: #FFFFFF !important; }
+body.dark-mode .hm-opt { background: #151D27; color: #F1F5F9; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+body.dark-mode .hm-panel,
+body.dark-mode .hm-card,
+body.dark-mode .sf-card,
+body.dark-mode .done-card,
+body.dark-mode .hm-nav-hud,
+body.dark-mode .hm-route { background: #131B24; border-color: #243242; color: #F1F5F9; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+body.dark-mode input,
+body.dark-mode textarea,
+body.dark-mode .fin input { background: #1B2633; color: #FFFFFF; border-color: #334457; }
+body.dark-mode .lang { background: #151D27; border-color: #2B3A4C; color: #F1F5F9; }
+body.dark-mode .lang.on { background: #1B3152; border-color: #3C72B0; color: #FFFFFF; }
+body.dark-mode .btn-theme-toggle { background: #1F2B38; border-color: #3A4B5F; color: #F1F5F9; }
+body.dark-mode .st-card { background: #172330; border-color: #2B3A4B; }
+body.dark-mode .st-title { color: #FFFFFF; }
+body.dark-mode .st-row { color: #94A3B8; }
+body.dark-mode .st-row b { color: #F1F5F9; }
+body.dark-mode .st-theme-btn { background: #1F2B38; border-color: #37475A; color: #CBD5E1; }
+body.dark-mode .st-theme-btn.active { background: #1E3A5F; border-color: #4C89DB; color: #93C5FD; }
+body.dark-mode .hm-nav-step-card { background: #1B2633; border-color: #2D3D4E; }
+body.dark-mode .hm-nav-text { color: #FFFFFF; }
+body.dark-mode .dl-route { background: #17222F; }
+body.dark-mode .dl-you,
+body.dark-mode .dl-stopn,
+body.dark-mode .dl-rtitle { color: #FFFFFF; }
+body.dark-mode .fld label { color: #CBD5E1; }
+body.dark-mode .sf-sub,
+body.dark-mode .sf-tip,
+body.dark-mode .pf-hint { color: #94A3B8; }
+body.dark-mode .btn-ghost { background: #1E293B; border-color: #334155; color: #F1F5F9; }
+
 .dl-pin { background: #111318; color: #fff; border-radius: 50%; font: 800 14px/26px var(--font, sans-serif); text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
 .dl-pin.you { background: #fff; line-height: 26px; }

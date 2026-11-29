@@ -7,7 +7,7 @@ import { nearbyIntent, answerNearby, nT, KINDS, kindName, getPosition, geocode }
 import { openRideMode, rideTitle, SOS_WORDS as SOS_ANY_LANG } from './ridemode.js';
 import { answerAsk, QUESTION, PLACE_CUE } from './ask.js';
 import { renderDeliveries, announceNext, stopHeard } from './deliveries.js';
-import { listen, speak } from './voice.js';
+import { listen, speak, stopListening, stopSpeaking } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -79,6 +79,31 @@ function unlockVoice() {
 document.addEventListener('pointerdown', unlockVoice, { capture: true });
 document.addEventListener('keydown', unlockVoice, { capture: true });
 
+// ---------- Dark / Light Mode Theme ----------
+function getTheme() {
+  const saved = localStorage.getItem('veloce_theme');
+  if (saved) return saved;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+function setTheme(theme) {
+  const isDark = theme === 'dark';
+  document.body.classList.toggle('dark-mode', isDark);
+  localStorage.setItem('veloce_theme', theme);
+  const btn = $('hm-theme-btn');
+  if (btn) btn.textContent = isDark ? '☀️' : '🌙';
+  try { saveSettings({ theme }); } catch {}
+}
+
+function toggleTheme() {
+  const current = document.body.classList.contains('dark-mode') ? 'dark' : 'light';
+  setTheme(current === 'dark' ? 'light' : 'dark');
+}
+try { setTheme(getTheme()); } catch {}
+setTimeout(() => {
+  $('hm-theme-btn')?.addEventListener('click', toggleTheme);
+}, 200);
+
 function onlineSay(text, lang) {
   return new Promise((done) => {
     const a = voiceAudio;
@@ -136,17 +161,17 @@ const liveRecs = new Set();
 function interruptSpeech() {
   try { window.speechSynthesis?.cancel(); } catch {}
   try { if (voiceAudio) { voiceAudio.pause(); voiceAudio.currentTime = 0; } } catch {}
+  try { stopSpeaking(); } catch {}
   speakingNow = 0;
   speakingEvent();
 }
-// Half-duplex: every mic stops while Veloce speaks (no self-hearing); tap the orb to interrupt instead
-function micOffForSpeech() { liveRecs.forEach((r) => { try { r.abort(); } catch { /* ignore */ } }); liveRecs.clear(); }
+function micOffForSpeech() { /* Keep mic listening to enable instant voice interruption (barge-in) */ }
 let speakingNow = 0;
 const speakingEvent = () => window.dispatchEvent(new CustomEvent('veloce-speaking', { detail: speakingNow > 0 }));
 async function talk(text, lang) {
   const clean = speakable(text);
   if (!clean) return;
-  speakingNow += 1; speakingEvent(); micOffForSpeech();
+  speakingNow += 1; speakingEvent();
   try {
     // Phone voice first (free); Sarvam voice only when this phone has no voice for the language (saves credits)
     if (await deviceSpeak(clean, lang)) { voiceInfo.engine = 'phone voice'; return; }
@@ -439,7 +464,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=29').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=30').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -506,21 +531,21 @@ function startProfile(settings = {}) {
   pf.age = settings.age ? String(settings.age) : '';
   pf.step = 0;
   show('profile');
-  renderStep(false);
+  renderStep(true);
 }
 
-function renderStep(askAloud = false) {
+function renderStep(askAloud = true) {
   const key = STEPS[pf.step];
   document.querySelectorAll('.pf-steps .st').forEach((el, i) => el.classList.toggle('on', i <= pf.step));
   $('pf-count').textContent = `${pf.step + 1} / ${STEPS.length}`;
-  const [q] = qText(key);
+  const [q, hint] = qText(key);
   $('pf-q').textContent = q;
-  $('pf-hint').textContent = key === 'lang' ? 'Choose your language below' : (key === 'name' ? 'Type your name below' : 'Type your age below');
+  $('pf-hint').textContent = hint || (key === 'lang' ? 'Choose your language below' : (key === 'name' ? 'Say your name or type below' : 'Say your age or type below'));
   $('pf-err').textContent = '';
   $('pf-langs').hidden = key !== 'lang';
   $('pf-answer').hidden = key === 'lang';
-  if ($('pf-mic')) $('pf-mic').hidden = true;
-  if ($('pf-status')) $('pf-status').hidden = true;
+  if ($('pf-mic')) $('pf-mic').hidden = false;
+  if ($('pf-status')) $('pf-status').hidden = false;
   $('pf-back').style.visibility = pf.step === 0 ? 'hidden' : 'visible';
   $('pf-next').textContent = pf.step === STEPS.length - 1 ? ui(2) : ui(0);
   $('pf-back').textContent = ui(1);
@@ -537,21 +562,46 @@ function renderStep(askAloud = false) {
     input.placeholder = 'Age in years'; $('pf-label').textContent = q;
     setTimeout(() => input.focus(), 150);
   }
+  setStatus(ui(3));
+  if (askAloud) ask(q);
 }
 
 function setStatus(t) { if ($('pf-status')) $('pf-status').textContent = t; }
 
 // Speak the question, then listen once for the answer.
 async function ask(question) {
-  // Voice disabled on profile setup per user request
+  const orb = $('pf-mic');
+  orb?.classList.add('listening');
+  setStatus(ui(4));
+  await talk(question, speakLang());
+  listenForAnswer();
 }
 // Speak in the chosen language (the language question itself is in English).
-const speakLang = () => pf.lang;
+const speakLang = () => (STEPS[pf.step] === 'lang' ? 'en-IN' : pf.lang);
 // For the language question we listen in Hindi (handles "Hindi", "English", "Tamil"... spoken in Indian accents).
 const listenLang = () => (STEPS[pf.step] === 'lang' ? 'hi-IN' : pf.lang);
 
 async function listenForAnswer() {
-  // Voice disabled on profile setup per user request
+  if (pf.busy) return;
+  pf.busy = true;
+  const orb = $('pf-mic');
+  orb?.classList.add('listening');
+  setStatus(ui(4));
+  try {
+    const heard = await listen({ lang: listenLang() });
+    orb?.classList.remove('listening');
+    if (heard) handleAnswer(heard);
+  } catch (err) {
+    orb?.classList.remove('listening');
+    if (err?.code !== 'aborted') {
+      setStatus(ui(3));
+      const m = { permission: 2, 'no-mic': 2, offline: 3, 'no-speech': 4, unsupported: 5 }[err?.code];
+      if (m && $('pf-err')) $('pf-err').textContent = pfMsg(m);
+    }
+  } finally {
+    pf.busy = false;
+    orb?.classList.remove('listening');
+  }
 }
 
 $('pf-mic')?.addEventListener('click', () => listenForAnswer());
@@ -562,7 +612,7 @@ function handleAnswer(text) {
   if (key === 'lang') {
     const hit = LANG_WORDS.find(([, re]) => re.test(text));
     if (!hit) { $('pf-err').textContent = pfMsg(1); return; }
-    chooseLang(hit[0], false);
+    chooseLang(hit[0], true);
     return;
   }
   if (key === 'name') {
@@ -587,10 +637,12 @@ function fill(v) {
 }
 
 async function confirmAndNext(line) {
+  await talk(line, pf.lang);
   next();
 }
 
 function chooseLang(code, spoken = false) {
+  interruptSpeech();
   pf.lang = code;
   document.querySelectorAll('.lang').forEach((b) => b.classList.toggle('on', b.dataset.lang === code));
   next();
@@ -632,6 +684,7 @@ function extractAge(t) {
 }
 
 async function next() {
+  interruptSpeech();
   const key = STEPS[pf.step];
   if (key === 'name') {
     pf.name = cleanName($('pf-input').value) || '';
@@ -648,7 +701,8 @@ async function next() {
 }
 
 $('pf-next').addEventListener('click', () => next());
-$('pf-back').addEventListener('click', () => { if (pf.step > 0) { pf.step -= 1; renderStep(false); } });
+$('pf-back').addEventListener('click', () => { interruptSpeech(); if (pf.step > 0) { pf.step -= 1; renderStep(true); } });
+$('pf-input').addEventListener('input', () => { interruptSpeech(); });
 $('pf-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } });
 
 async function finishProfile() {
@@ -668,7 +722,7 @@ async function finishProfile() {
   show('profile-done');
   await talk(`${ui(6)}, ${pf.name}`, pf.lang);
 }
-$('done-edit').addEventListener('click', () => { pf.step = 0; show('profile'); renderStep(false); });
+$('done-edit').addEventListener('click', () => { interruptSpeech(); pf.step = 0; show('profile'); renderStep(true); });
 
 // ---------- STEP 4: safety & vehicle (2 emergency contacts, vehicle number, insurance) ----------
 // Keys: title, sub, tip, ec, c1, c2, opt, name, phone, veh, company, ins, policy, expiry, save, back, needC1, badPhone, badVeh, saved
@@ -2215,11 +2269,13 @@ const OPT_WORDS = {
   ride: /ride|trip|drive|navigat|savari|sawari|chalo|shuru|सवारी|राइड|ट्रिप|चलो|शुरू|सुरू|चला|রাইড|যাত্রা|চলো|சவாரி|பயணம்|ரைடு|ரைட்|போகலாம்|రైడ్|ప్రయాణం|వెళ్దాం|ರೈಡ್|ಪ್ರಯಾಣ|ಹೋಗೋಣ|റൈഡ്|യാത്ര|പോകാം|ട്രിപ്പ്|રાઇડ|સવારી|ચાલો|ਰਾਈਡ|ਸਵਾਰੀ|ਚੱਲੋ/i,
   earn: /earn|income|money|how much|kamai|kitna|hisaab|hisab|कमाई|कितना|हिसाब|पैसे|किती|हिशोब|আয়|কত|হিসাব|টাকা|வருமானம்|சம்பா|எவ்வளவு|கணக்கு|సంపాదన|ఎంత|లెక్క|డబ్బు|ಗಳಿಕೆ|ಎಷ್ಟು|ಲೆಕ್ಕ|ಹಣ|വരുമാനം|എത്ര|കണക്ക്|പൈസ|കാശ്|કમાણી|કેટલું|હિસાબ|પૈસા|ਕਮਾਈ|ਕਿੰਨਾ|ਹਿਸਾਬ|ਪੈਸੇ/i,
   del: /deliver|order|pending|parcel|डिलीवरी|डिलिव्हरी|ऑर्डर|बाकी|पार्सल|ডেলিভারি|অর্ডার|বাকি|டெலிவரி|ஆர்டர்|நிலுவை|డెలివరీ|ఆర్డర్|పెండింగ్|ಡೆಲಿವರಿ|ಆರ್ಡರ್|ಬಾಕಿ|ഡെലിവറി|ഓർഡർ|ബാക്കി|ડિલિવરી|ઓર્ડર|બાકી|ਡਿਲੀਵਰੀ|ਆਰਡਰ|ਬਾਕੀ/i,
+  settings: /setting|settings|profile|dark mode|light mode|theme|सेट|सेटिंग|सेटिंग्स|प्रोफाइल|സെറ്റി|സെറ്റിംഗ്|അമൈപ്പുകൾ|సెట్టి/i,
 };
 
 function renderMenu() {
   document.querySelectorAll('#hm-opts [data-w]').forEach((el) => { el.textContent = wT(+el.dataset.w); });
   const nb = document.querySelector('#hm-opts [data-n]'); if (nb) nb.textContent = nT(pf.lang, 0);
+  const sb = document.querySelector('#hm-opts [data-s]'); if (sb) sb.textContent = sT('title').split(' ')[0] || 'Settings';
   $('hm-q').textContent = wT(0);
   if (hm.s.ride?.to) showRide(hm.s.ride.to, false); // a ride still in progress (e.g. back from Maps)
 }
@@ -2292,9 +2348,20 @@ async function routeHeard(heard, { quiet = false } = {}) {
   const placeCue = near?.type === 'place' && PLACE_CUE.test(heard);
   if (near && !placeCue && !(hasNumber && near.type === 'place')) return askNearby(near);
   if (!hasNumber) {
+    if (OPT_WORDS.settings?.test(heard)) {
+      if (/dark|डार्क|ഡാർക്ക്/i.test(heard)) { setTheme('dark'); talk('Dark mode', pf.lang); return; }
+      if (/light|लाइट|ലൈറ്റ്/i.test(heard)) { setTheme('light'); talk('Light mode', pf.lang); return; }
+      return openSettingsMenu();
+    }
     if (OPT_WORDS.del.test(heard)) return openDeliveries();
     if (OPT_WORDS.ride.test(heard)) return askDestination();
     if (OPT_WORDS.earn.test(heard) || intent === 'summary') return openEarnings();
+  }
+  const cleanPlace = extractPlace(heard);
+  if (cleanPlace && cleanPlace.length >= 3 && !hasNumber) {
+    stopDashboardVoice();
+    startRide(cleanPlace);
+    return;
   }
   // A question ("nearest hotel within 50 km", "is helmet compulsory?") is not an amount to log
   let asked = false;
@@ -2331,7 +2398,83 @@ document.querySelectorAll('#hm-opts .hm-opt').forEach((b) => b.addEventListener(
   if (o === 'earn') openEarnings();
   if (o === 'del') openDeliveries();
   if (o === 'near') openNearbyMenu();
+  if (o === 'settings') openSettingsMenu();
 }));
+
+const SETTINGS_I18N = {
+  'en-IN': { title: 'Settings', theme: 'Appearance', light: '☀️ Light', dark: '🌙 Dark', profile: 'Rider Profile', name: 'Name', age: 'Age', lang: 'Language', phone: 'Phone', veh: 'Vehicle & Insurance', vehNo: 'Vehicle No', insCo: 'Insurance', policy: 'Policy No', expiry: 'Expiry', contacts: 'Emergency Contacts', c1: 'Contact 1', c2: 'Contact 2', edit: 'Edit', close: 'Close', notSet: 'Not set' },
+  'hi-IN': { title: 'सेटिंग्स', theme: 'दिखावट', light: '☀️ लाइट', dark: '🌙 डार्क', profile: 'राइडर प्रोफ़ाइल', name: 'नाम', age: 'उम्र', lang: 'भाषा', phone: 'फ़ोन', veh: 'गाड़ी और बीमा', vehNo: 'गाड़ी नंबर', insCo: 'बीमा कंपनी', policy: 'पॉलिसी नंबर', expiry: 'समाप्ति तिथि', contacts: 'इमरजेंसी संपर्क', c1: 'संपर्क 1', c2: 'संपर्क 2', edit: 'बदलें', close: 'बंद करें', notSet: 'दर्ज नहीं' },
+  'ml-IN': { title: 'ക്രമീകരണങ്ങൾ', theme: 'തീം', light: '☀️ ലൈറ്റ്', dark: '🌙 ഡാർക്ക്', profile: 'റൈഡർ പ്രൊഫൈൽ', name: 'പേര്', age: 'പ്രായം', lang: 'ഭാഷ', phone: 'ഫോൺ', veh: 'വാഹനവും ഇൻഷുറൻസും', vehNo: 'വാഹന നമ്പർ', insCo: 'ഇൻഷുറൻസ്', policy: 'പോളിസി നമ്പർ', expiry: 'കാലാവധി', contacts: 'അടിയന്തര കോൺടാക്റ്റുകൾ', c1: 'കോൺടാക്റ്റ് 1', c2: 'കോൺടാക്റ്റ് 2', edit: 'മാറ്റുക', close: 'അടയ്ക്കുക', notSet: 'നൽകിയിട്ടില്ല' },
+  'ta-IN': { title: 'அமைப்புகள்', theme: 'தோற்றம்', light: '☀️ வெளிச்சம்', dark: '🌙 இருள்', profile: 'சுயவிவரம்', name: 'பெயர்', age: 'வயது', lang: 'மொழி', phone: 'தொலைபேசி', veh: 'வாகனம் & காப்பீடு', vehNo: 'வாகன எண்', insCo: 'காப்பீடு', policy: 'பாலிசி எண்', expiry: 'காலாவதி', contacts: 'அவசர தொடர்புகள்', c1: 'தொடர்பு 1', c2: 'தொடர்பு 2', edit: 'மாற்று', close: 'மூடு', notSet: 'இல்லை' },
+  'te-IN': { title: 'సెట్టింగ్‌లు', theme: 'రూపురేఖలు', light: '☀️ లైట్', dark: '🌙 డార్క్', profile: 'రైడర్ ప్రొఫైల్', name: 'పేరు', age: 'వయస్సు', lang: 'భాష', phone: 'ఫోన్', veh: 'వాహనం & బీమా', vehNo: 'వాహన సంఖ్య', insCo: 'బీమా సంస్థ', policy: 'పాలసీ సంఖ్య', expiry: 'గడువు', contacts: 'అత్యవసర పరిచయాలు', c1: 'పరిచయం 1', c2: 'పరిచయం 2', edit: 'సవరించు', close: 'మూసివేయి', notSet: 'నమోదు కాలేదు' },
+  'kn-IN': { title: 'ಸೆಟ್ಟಿಂಗ್‌ಗಳು', theme: 'ಗೋಚರತೆ', light: '☀️ ಲೈಟ್', dark: '🌙 ಡಾರ್ಕ್', profile: 'ರೈಡರ್ ಪ್ರೊಫೈಲ್', name: 'ಹೆಸರು', age: 'ವಯಸ್ಸು', lang: 'ಭಾಷೆ', phone: 'ಫೋನ್', veh: 'ವಾಹನ & ವಿಮೆ', vehNo: 'ವಾಹನ ಸಂಖ್ಯೆ', insCo: 'ವಿಮಾ ಕಂಪನಿ', policy: 'ಪಾಲಿಸಿ ಸಂಖ್ಯೆ', expiry: 'ಅವಧಿ', contacts: 'ತುರ್ತು ಸಂಪರ್ಕಗಳು', c1: 'ಸಂಪರ್ಕ 1', c2: 'ಸಂಪರ್ಕ 2', edit: 'ಬದಲಿಸಿ', close: 'ಮುಚ್ಚಿ', notSet: 'ದಾಖಲಾಗಿಲ್ಲ' },
+  'mr-IN': { title: 'सेटिंग्ज', theme: 'दिसणे', light: '☀️ लाइट', dark: '🌙 डार्क', profile: 'रायडर प्रोफाइल', name: 'नाव', age: 'वय', lang: 'भाषा', phone: 'फोन', veh: 'वाहन आणि विमा', vehNo: 'गाडी क्रमांक', insCo: 'विमा कंपनी', policy: 'पॉलिसी क्रमांक', expiry: 'मुदत संपणे', contacts: 'आपत्कालीन संपर्क', c1: 'संपर्क 1', c2: 'संपर्क 2', edit: 'बदला', close: 'बंद करा', notSet: 'नोंद नाही' },
+  'bn-IN': { title: 'সেটিংস', theme: 'চেহারা', light: '☀️ লাইট', dark: '🌙 ডার্ক', profile: 'রাইডার প্রোফাইল', name: 'নাম', age: 'বয়স', lang: 'ভাষা', phone: 'ফোন', veh: 'যানবাহন ও বিমা', vehNo: 'গাড়ি নম্বর', insCo: 'বিমা কোম্পানি', policy: 'পলিসি নম্বর', expiry: 'মেয়াদ', contacts: 'জরুরি যোগাযোগ', c1: 'যোগাযোগ ১', c2: 'যোগাযোগ ২', edit: 'পরিবর্তন', close: 'বন্ধ করুন', notSet: 'দেওয়া নেই' },
+  'gu-IN': { title: 'સેટિંગ્સ', theme: 'દેખાવ', light: '☀️ લાઇટ', dark: '🌙 ડાર્ક', profile: 'રાઇડર પ્રોફાઇલ', name: 'નામ', age: 'ઉંમર', lang: 'ભાષા', phone: 'ફોન', veh: 'વાહન અને વીમો', vehNo: 'વાહન નંબર', insCo: 'વીમા કંપની', policy: 'પોલિસી નંબર', expiry: 'સમાપ્તિ', contacts: 'ઇમરજન્સી સંપર્કો', c1: 'સંપર્ક 1', c2: 'સંપર્ક 2', edit: 'બદલો', close: 'બંધ કરો', notSet: 'સેવ નથી' },
+  'pa-IN': { title: 'ਸੈਟਿੰਗਾਂ', theme: 'ਦਿੱਖ', light: '☀️ ਲਾਈਟ', dark: '🌙 ਡਾਰਕ', profile: 'ਰਾਈਡਰ ਪ੍ਰੋਫਾਈਲ', name: 'ਨਾਮ', age: 'ਉਮਰ', lang: 'ਭਾਸ਼ਾ', phone: 'ਫ਼ੋਨ', veh: 'ਵਾਹਨ ਅਤੇ ਬੀਮਾ', vehNo: 'ਗੱਡੀ ਨੰਬਰ', insCo: 'ਬੀਮਾ ਕੰਪਨੀ', policy: 'ਪਾਲਿਸੀ ਨੰਬਰ', expiry: 'ਮਿਆਦ', contacts: 'ਐਮਰਜੈਂਸੀ ਸੰਪਰਕ', c1: 'ਸੰਪਰਕ 1', c2: 'ਸੰਪਰਕ 2', edit: 'ਬਦਲੋ', close: 'ਬੰਦ ਕਰੋ', notSet: 'ਦਰਜ ਨਹੀਂ' }
+};
+const sT = (k) => (SETTINGS_I18N[pf.lang] || SETTINGS_I18N['en-IN'])[k] || SETTINGS_I18N['en-IN'][k] || k;
+
+async function openSettingsMenu() {
+  closePanel();
+  let s = hm.s || {};
+  try { s = { ...s, ...(await getSettings()) }; hm.s = s; } catch {}
+  panel((p) => {
+    p.append(el('h3', 'hm-ph', `⚙️ ${sT('title')}`));
+    const wrap = el('div', 'st-panel');
+
+    // 1. Theme Card
+    const themeCard = el('div', 'st-card');
+    themeCard.append(el('div', 'st-title', `🎨 ${sT('theme')}`));
+    const themeOpts = el('div', 'st-theme-opts');
+    const isDark = document.body.classList.contains('dark-mode');
+    const btnLight = el('button', `st-theme-btn ${!isDark ? 'active' : ''}`, sT('light'));
+    const btnDark = el('button', `st-theme-btn ${isDark ? 'active' : ''}`, sT('dark'));
+    btnLight.onclick = () => { setTheme('light'); btnLight.classList.add('active'); btnDark.classList.remove('active'); };
+    btnDark.onclick = () => { setTheme('dark'); btnDark.classList.add('active'); btnLight.classList.remove('active'); };
+    themeOpts.append(btnLight, btnDark);
+    themeCard.append(themeOpts);
+    wrap.append(themeCard);
+
+    // 2. Profile Card
+    const pfCard = el('div', 'st-card');
+    pfCard.append(el('div', 'st-title', `👤 ${sT('profile')}`));
+    const r1 = el('div', 'st-row'); r1.innerHTML = `<span>${sT('name')}:</span> <b>${s.name || sT('notSet')}</b>`;
+    const r2 = el('div', 'st-row'); r2.innerHTML = `<span>${sT('age')}:</span> <b>${s.age ? s.age + ' ' + (UI[pf.lang]?.[8] || 'years') : sT('notSet')}</b>`;
+    const r3 = el('div', 'st-row'); r3.innerHTML = `<span>${sT('lang')}:</span> <b>${LANGS[s.lang || pf.lang] || s.lang || 'English'}</b>`;
+    const r4 = el('div', 'st-row'); r4.innerHTML = `<span>${sT('phone')}:</span> <b>${s.phone ? '+91 ' + s.phone : sT('notSet')}</b>`;
+    const editPf = el('button', 'st-edit-btn', `✏️ ${sT('edit')} ${sT('profile')}`);
+    editPf.onclick = () => { closePanel(); startProfile({ ...s, fromHome: true }); };
+    pfCard.append(r1, r2, r3, r4, editPf);
+    wrap.append(pfCard);
+
+    // 3. Vehicle & Insurance Card
+    const vehCard = el('div', 'st-card');
+    vehCard.append(el('div', 'st-title', `🛵 ${sT('veh')}`));
+    const vr1 = el('div', 'st-row'); vr1.innerHTML = `<span>${sT('vehNo')}:</span> <b>${s.vehicleNo || sT('notSet')}</b>`;
+    const vr2 = el('div', 'st-row'); vr2.innerHTML = `<span>${sT('insCo')}:</span> <b>${s.insurance?.company || sT('notSet')}</b>`;
+    const vr3 = el('div', 'st-row'); vr3.innerHTML = `<span>${sT('policy')}:</span> <b>${s.insurance?.policy || sT('notSet')}</b>`;
+    const vr4 = el('div', 'st-row'); vr4.innerHTML = `<span>${sT('expiry')}:</span> <b>${s.insurance?.expiry || sT('notSet')}</b>`;
+    const editVeh = el('button', 'st-edit-btn', `✏️ ${sT('edit')} ${sT('veh')}`);
+    editVeh.onclick = async () => { closePanel(); sfFromHome = true; await startSafety(); setSafetyPage(2); };
+    vehCard.append(vr1, vr2, vr3, vr4, editVeh);
+    wrap.append(vehCard);
+
+    // 4. Emergency Contacts Card
+    const c1 = s.contacts?.[0] || { name: s.contactName, phone: s.contactPhone };
+    const c2 = s.contacts?.[1];
+    const ctCard = el('div', 'st-card');
+    ctCard.append(el('div', 'st-title', `🆘 ${sT('contacts')}`));
+    const cr1 = el('div', 'st-row'); cr1.innerHTML = `<span>${sT('c1')}:</span> <b>${c1?.name ? c1.name + ' (' + c1.phone + ')' : (c1?.phone || sT('notSet'))}</b>`;
+    const cr2 = el('div', 'st-row'); cr2.innerHTML = `<span>${sT('c2')}:</span> <b>${c2?.name ? c2.name + ' (' + c2.phone + ')' : (c2?.phone || sT('notSet'))}</b>`;
+    const editCt = el('button', 'st-edit-btn', `✏️ ${sT('edit')} ${sT('contacts')}`);
+    editCt.onclick = async () => { closePanel(); sfFromHome = true; await startSafety(); setSafetyPage(1); };
+    ctCard.append(cr1, cr2, editCt);
+    wrap.append(ctCard);
+
+    p.append(wrap);
+  });
+}
 
 // ---------- 1. Start a ride ----------
 async function askDestination() {
@@ -2477,7 +2620,7 @@ async function startDeliveryRide(d) {
 function startRideMode(place, { onEnd } = {}) {
   stopDashboardVoice();
   openRideMode({
-    lang: pf.lang, place, talk, el, btn, appRoot: $('app'), interrupt: interruptSpeech,
+    lang: pf.lang, place, talk, el, btn, appRoot: $('app'), interrupt: interruptSpeech, interruptSpeech,
     onEnd: onEnd || (() => { finishJob('ride'); startDashboardVoice(); }),
     onSos: () => startSosCountdown(),
     onCancelSos: () => $('sos-cancel').click(),

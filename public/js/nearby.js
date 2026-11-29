@@ -278,12 +278,30 @@ export async function findPlaces({ kind, query, center, radiusKm = 5 }) {
 
 // Where is a named place (searched near the rider first)?
 export async function geocode(place, here) {
-  const d = 0.6; // ~65 km box, preferred but not strict
-  const params = { q: place, limit: '1', countrycodes: 'in' };
-  if (here) Object.assign(params, { viewbox: `${here.lon - d},${here.lat + d},${here.lon + d},${here.lat - d}` });
-  const res = await nominatim(params);
-  if (!res.length) return null;
-  return { name: res[0].name || place, lat: +res[0].lat, lon: +res[0].lon };
+  // Fast search with Photon first (instant, eliminates Nominatim delay)
+  try {
+    const photonUrl = here
+      ? `https://photon.komoot.io/api/?q=${encodeURIComponent(place)}&lat=${here.lat}&lon=${here.lon}&limit=3`
+      : `https://photon.komoot.io/api/?q=${encodeURIComponent(place)}&limit=3`;
+    const res = await getJSON(photonUrl, {}, 3500);
+    if (res.features && res.features.length) {
+      const f = res.features[0];
+      const [lon, lat] = f.geometry?.coordinates || [];
+      if (lat != null && lon != null) {
+        return { name: f.properties?.name || place, lat: +lat, lon: +lon };
+      }
+    }
+  } catch {}
+
+  // Fallback to Nominatim
+  try {
+    const d = 0.6; // ~65 km box, preferred but not strict
+    const params = { q: place, limit: '1', countrycodes: 'in' };
+    if (here) Object.assign(params, { viewbox: `${here.lon - d},${here.lat + d},${here.lon + d},${here.lat - d}` });
+    const res = await nominatim(params);
+    if (res && res.length) return { name: res[0].name || place, lat: +res[0].lat, lon: +res[0].lon };
+  } catch {}
+  return null;
 }
 
 // Road distance (OSRM) with a city two-wheeler time; falls back to straight line x 1.3

@@ -14,7 +14,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Noto+Sans:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;600;700&family=Noto+Sans+Bengali:wght@700&family=Noto+Sans+Tamil:wght@700&family=Noto+Sans+Telugu:wght@700&family=Noto+Sans+Kannada:wght@700&family=Noto+Sans+Malayalam:wght@700&family=Noto+Sans+Gujarati:wght@700&family=Noto+Sans+Gurmukhi:wght@700&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="./css/veloce.css?v=29">
+  <link rel="stylesheet" href="./css/veloce.css?v=30">
 </head>
 
 <body>
@@ -332,7 +332,10 @@
     <section id="home" class="screen" aria-labelledby="hm-hi">
       <header class="hm-top">
         <h1 class="hm-hi" id="hm-hi"></h1>
-        <img src="./img/mark.svg" alt="Veloce" class="sf-mark">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button type="button" class="btn-theme-toggle" id="hm-theme-btn" aria-label="Toggle dark mode">🌙</button>
+          <img src="./img/mark.svg" alt="Veloce" class="sf-mark">
+        </div>
       </header>
       <!-- Main window: voice orb + greeting (the earnings / SOS / receipt / vehicle sections below are hidden for now) -->
       <div class="hm-hero" id="hm-hero">
@@ -360,9 +363,15 @@
               </svg></span><span data-w="3"></span></button>
           <button type="button" class="hm-opt" data-opt="near"><span class="hm-oico near" aria-hidden="true"><svg
                 viewBox="0 0 24 24">
-                <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
                 <circle cx="12" cy="9.5" r="2.5" />
+                <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
               </svg></span><span data-n="0"></span></button>
+          <button type="button" class="hm-opt hm-opt-settings" data-opt="settings"><span class="hm-oico settings" aria-hidden="true"><svg
+                viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="3" />
+                <path
+                  d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg></span><span data-s="0">Settings</span></button>
         </div>
         <div class="hm-panel" id="hm-panel" hidden></div>
         <p class="hm-state" id="hm-state" aria-live="polite"></p>
@@ -549,7 +558,7 @@
 
 
 </main>
-<script type="module" src="./js/app.js?v=29"></script>
+<script type="module" src="./js/app.js?v=30"></script>
 </body>
 
 </html>
