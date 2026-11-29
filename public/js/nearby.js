@@ -1,0 +1,236 @@
+// Veloce "Nearby help": voice answers about places around the rider, without leaving the app.
+// "Petrol pump kahan hai?" -> "Nearest petrol pump: Indian Oil, 490 metres away" (spoken in the rider's language).
+// "Indiranagar kitni door?" -> "Indiranagar is 6 km away, about 18 minutes".
+// Data: OpenStreetMap (free, no API key). Places from Nominatim, backup Overpass; route distance from OSRM.
+// Every network call has a short timeout; on failure the rider hears "couldn't search right now", never silence.
+
+export const KINDS = ['fuel', 'hospital', 'atm', 'toilet', 'puncture', 'police'];
+
+// [0 menu title, 1 menu question, 2 searching, 3 nearest {k}: {n}, {d} away, 4 no {k} nearby, 5 couldn't search,
+//  6 allow location, 7 {p} is {d} away, about {m}, 8 couldn't find {p}, 9 directions, 10 {d} left, about {m}]
+const N = {
+  'en-IN': ['Nearby help', 'What do you need? Petrol pump, hospital, ATM, toilet or puncture shop', 'Finding places near you…', 'Nearest {k}: {n}, {d} away', 'No {k} found nearby', 'Couldn’t search right now. Please try again', 'Please allow location to find places near you', '{p} is {d} away, about {m}', 'Couldn’t find {p}', 'Directions', '{d} left, about {m}'],
+  'hi-IN': ['आस-पास मदद', 'आपको क्या चाहिए? पेट्रोल पंप, अस्पताल, एटीएम, शौचालय या पंक्चर की दुकान', 'आस-पास की जगहें ढूँढ रहे हैं…', 'सबसे नज़दीकी {k}: {n}, {d} दूर', 'पास में कोई {k} नहीं मिला', 'अभी खोज नहीं पाए। फिर से कोशिश करें', 'आस-पास की जगहें ढूँढने के लिए लोकेशन की अनुमति दें', '{p} {d} दूर है, लगभग {m}', '{p} नहीं मिला', 'रास्ता', '{d} बाकी, लगभग {m}'],
+  'mr-IN': ['जवळपास मदत', 'तुम्हाला काय हवे आहे? पेट्रोल पंप, रुग्णालय, एटीएम, शौचालय किंवा पंक्चरचे दुकान', 'जवळची ठिकाणे शोधत आहे…', 'सर्वात जवळचे {k}: {n}, {d} दूर', 'जवळपास {k} सापडले नाही', 'आत्ता शोधता आले नाही. पुन्हा प्रयत्न करा', 'जवळची ठिकाणे शोधण्यासाठी लोकेशनची परवानगी द्या', '{p} {d} दूर आहे, सुमारे {m}', '{p} सापडले नाही', 'मार्ग', '{d} बाकी, सुमारे {m}'],
+  'bn-IN': ['কাছাকাছি সাহায্য', 'আপনার কী দরকার? পেট্রোল পাম্প, হাসপাতাল, এটিএম, শৌচাগার বা পাংচারের দোকান', 'কাছাকাছি জায়গা খুঁজছি…', 'সবচেয়ে কাছের {k}: {n}, {d} দূরে', 'কাছাকাছি কোনো {k} পাওয়া যায়নি', 'এখন খোঁজা গেল না। আবার চেষ্টা করুন', 'কাছের জায়গা খুঁজতে লোকেশনের অনুমতি দিন', '{p} {d} দূরে, প্রায় {m}', '{p} পাওয়া যায়নি', 'পথ', '{d} বাকি, প্রায় {m}'],
+  'ta-IN': ['அருகில் உதவி', 'உங்களுக்கு என்ன வேண்டும்? பெட்ரோல் பங்க், மருத்துவமனை, ஏடிஎம், கழிப்பறை அல்லது பஞ்சர் கடை', 'அருகிலுள்ள இடங்களைத் தேடுகிறோம்…', 'அருகிலுள்ள {k}: {n}, {d} தூரத்தில்', 'அருகில் {k} இல்லை', 'இப்போது தேட முடியவில்லை. மீண்டும் முயற்சிக்கவும்', 'அருகிலுள்ள இடங்களைக் கண்டறிய இருப்பிட அனுமதி தாருங்கள்', '{p} {d} தூரத்தில், சுமார் {m}', '{p} கிடைக்கவில்லை', 'வழி', '{d} மீதம், சுமார் {m}'],
+  'te-IN': ['దగ్గరలో సహాయం', 'మీకు ఏమి కావాలి? పెట్రోల్ బంక్, ఆసుపత్రి, ఏటీఎం, మరుగుదొడ్డి లేదా పంక్చర్ షాప్', 'దగ్గరలోని స్థలాలు వెతుకుతున్నాం…', 'దగ్గరలోని {k}: {n}, {d} దూరంలో', 'దగ్గరలో {k} దొరకలేదు', 'ఇప్పుడు వెతకలేకపోయాం. మళ్ళీ ప్రయత్నించండి', 'దగ్గరలోని స్థలాలు కనుగొనడానికి లొకేషన్ అనుమతి ఇవ్వండి', '{p} {d} దూరంలో ఉంది, సుమారు {m}', '{p} దొరకలేదు', 'దారి', '{d} మిగిలి ఉంది, సుమారు {m}'],
+  'kn-IN': ['ಹತ್ತಿರದ ಸಹಾಯ', 'ನಿಮಗೆ ಏನು ಬೇಕು? ಪೆಟ್ರೋಲ್ ಬಂಕ್, ಆಸ್ಪತ್ರೆ, ಎಟಿಎಂ, ಶೌಚಾಲಯ ಅಥವಾ ಪಂಕ್ಚರ್ ಅಂಗಡಿ', 'ಹತ್ತಿರದ ಸ್ಥಳಗಳನ್ನು ಹುಡುಕುತ್ತಿದ್ದೇವೆ…', 'ಹತ್ತಿರದ {k}: {n}, {d} ದೂರದಲ್ಲಿ', 'ಹತ್ತಿರದಲ್ಲಿ {k} ಸಿಗಲಿಲ್ಲ', 'ಈಗ ಹುಡುಕಲು ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ', 'ಹತ್ತಿರದ ಸ್ಥಳಗಳನ್ನು ಹುಡುಕಲು ಸ್ಥಳ ಅನುಮತಿ ನೀಡಿ', '{p} {d} ದೂರದಲ್ಲಿದೆ, ಸುಮಾರು {m}', '{p} ಸಿಗಲಿಲ್ಲ', 'ದಾರಿ', '{d} ಉಳಿದಿದೆ, ಸುಮಾರು {m}'],
+  'ml-IN': ['അടുത്തുള്ള സഹായം', 'നിങ്ങൾക്ക് എന്താണ് വേണ്ടത്? പെട്രോൾ പമ്പ്, ആശുപത്രി, എടിഎം, ശൗചാലയം അല്ലെങ്കിൽ പഞ്ചർ കട', 'അടുത്തുള്ള സ്ഥലങ്ങൾ തിരയുന്നു…', 'ഏറ്റവും അടുത്തുള്ള {k}: {n}, {d} അകലെ', 'അടുത്ത് {k} കണ്ടെത്തിയില്ല', 'ഇപ്പോൾ തിരയാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കൂ', 'അടുത്തുള്ള സ്ഥലങ്ങൾ കണ്ടെത്താൻ ലൊക്കേഷൻ അനുമതി നൽകൂ', '{p} {d} അകലെയാണ്, ഏകദേശം {m}', '{p} കണ്ടെത്തിയില്ല', 'വഴി', '{d} ബാക്കി, ഏകദേശം {m}'],
+  'gu-IN': ['નજીકમાં મદદ', 'તમારે શું જોઈએ છે? પેટ્રોલ પંપ, હોસ્પિટલ, એટીએમ, શૌચાલય કે પંક્ચરની દુકાન', 'નજીકની જગ્યાઓ શોધી રહ્યા છીએ…', 'સૌથી નજીકનું {k}: {n}, {d} દૂર', 'નજીકમાં કોઈ {k} મળ્યું નહીં', 'અત્યારે શોધી શક્યા નહીં. ફરી પ્રયાસ કરો', 'નજીકની જગ્યાઓ શોધવા લોકેશનની પરવાનગી આપો', '{p} {d} દૂર છે, લગભગ {m}', '{p} મળ્યું નહીં', 'રસ્તો', '{d} બાકી, લગભગ {m}'],
+  'pa-IN': ['ਨੇੜੇ ਮਦਦ', 'ਤੁਹਾਨੂੰ ਕੀ ਚਾਹੀਦਾ ਹੈ? ਪੈਟਰੋਲ ਪੰਪ, ਹਸਪਤਾਲ, ਏਟੀਐਮ, ਪਖਾਨਾ ਜਾਂ ਪੰਕਚਰ ਦੀ ਦੁਕਾਨ', 'ਨੇੜੇ ਦੀਆਂ ਥਾਵਾਂ ਲੱਭ ਰਹੇ ਹਾਂ…', 'ਸਭ ਤੋਂ ਨੇੜੇ {k}: {n}, {d} ਦੂਰ', 'ਨੇੜੇ ਕੋਈ {k} ਨਹੀਂ ਮਿਲਿਆ', 'ਹੁਣ ਲੱਭ ਨਹੀਂ ਸਕੇ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ', 'ਨੇੜੇ ਦੀਆਂ ਥਾਵਾਂ ਲੱਭਣ ਲਈ ਲੋਕੇਸ਼ਨ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ', '{p} {d} ਦੂਰ ਹੈ, ਲਗਭਗ {m}', '{p} ਨਹੀਂ ਮਿਲਿਆ', 'ਰਸਤਾ', '{d} ਬਾਕੀ, ਲਗਭਗ {m}'],
+};
+// Place-type names in each language, in KINDS order
+const K = {
+  'en-IN': ['petrol pump', 'hospital', 'ATM', 'toilet', 'puncture shop', 'police station'],
+  'hi-IN': ['पेट्रोल पंप', 'अस्पताल', 'एटीएम', 'शौचालय', 'पंक्चर की दुकान', 'पुलिस स्टेशन'],
+  'mr-IN': ['पेट्रोल पंप', 'रुग्णालय', 'एटीएम', 'शौचालय', 'पंक्चरचे दुकान', 'पोलीस स्टेशन'],
+  'bn-IN': ['পেট্রোল পাম্প', 'হাসপাতাল', 'এটিএম', 'শৌচাগার', 'পাংচারের দোকান', 'থানা'],
+  'ta-IN': ['பெட்ரோல் பங்க்', 'மருத்துவமனை', 'ஏடிஎம்', 'கழிப்பறை', 'பஞ்சர் கடை', 'காவல் நிலையம்'],
+  'te-IN': ['పెట్రోల్ బంక్', 'ఆసుపత్రి', 'ఏటీఎం', 'మరుగుదొడ్డి', 'పంక్చర్ షాప్', 'పోలీస్ స్టేషన్'],
+  'kn-IN': ['ಪೆಟ್ರೋಲ್ ಬಂಕ್', 'ಆಸ್ಪತ್ರೆ', 'ಎಟಿಎಂ', 'ಶೌಚಾಲಯ', 'ಪಂಕ್ಚರ್ ಅಂಗಡಿ', 'ಪೊಲೀಸ್ ಠಾಣೆ'],
+  'ml-IN': ['പെട്രോൾ പമ്പ്', 'ആശുപത്രി', 'എടിഎം', 'ശൗചാലയം', 'പഞ്ചർ കട', 'പോലീസ് സ്റ്റേഷൻ'],
+  'gu-IN': ['પેટ્રોલ પંપ', 'હોસ્પિટલ', 'એટીએમ', 'શૌચાલય', 'પંક્ચરની દુકાન', 'પોલીસ સ્ટેશન'],
+  'pa-IN': ['ਪੈਟਰੋਲ ਪੰਪ', 'ਹਸਪਤਾਲ', 'ਏਟੀਐਮ', 'ਪਖਾਨਾ', 'ਪੰਕਚਰ ਦੀ ਦੁਕਾਨ', 'ਪੁਲਿਸ ਸਟੇਸ਼ਨ'],
+};
+// [metres, km, minutes]
+const U = {
+  'en-IN': ['metres', 'km', 'minutes'], 'hi-IN': ['मीटर', 'किलोमीटर', 'मिनट'], 'mr-IN': ['मीटर', 'किलोमीटर', 'मिनिटे'],
+  'bn-IN': ['মিটার', 'কিলোমিটার', 'মিনিট'], 'ta-IN': ['மீட்டர்', 'கிலோமீட்டர்', 'நிமிடங்கள்'], 'te-IN': ['మీటర్లు', 'కిలోమీటర్లు', 'నిమిషాలు'],
+  'kn-IN': ['ಮೀಟರ್', 'ಕಿಲೋಮೀಟರ್', 'ನಿಮಿಷ'], 'ml-IN': ['മീറ്റർ', 'കിലോമീറ്റർ', 'മിനിറ്റ്'], 'gu-IN': ['મીટર', 'કિલોમીટર', 'મિનિટ'],
+  'pa-IN': ['ਮੀਟਰ', 'ਕਿਲੋਮੀਟਰ', 'ਮਿੰਟ'],
+};
+
+// What the rider might say for each place type (10 languages + common English/Hinglish)
+const SAYS = {
+  fuel: /petrol|diesel|fuel|pump|पेट्रोल|डीज़ल|डिझेल|पंप|পেট্রোল|ডিজেল|পাম্প|பெட்ரோல்|டீசல்|பங்க்|పెట్రోల్|డీజిల్|బంక్|ಪೆಟ್ರೋಲ್|ಡೀಸೆಲ್|ಬಂಕ್|പെട്രോൾ|ഡീസൽ|പമ്പ്|પેટ્રોલ|ડીઝલ|પંપ|ਪੈਟਰੋਲ|ਡੀਜ਼ਲ|ਪੰਪ/i,
+  hospital: /hospital|clinic|doctor|ambulance|अस्पताल|हॉस्पिटल|दवाखाना|रुग्णालय|डॉक्टर|হাসপাতাল|ডাক্তার|மருத்துவமனை|ஆஸ்பத்திரி|டாக்டர்|ఆసుపత్రి|హాస్పిటల్|డాక్టర్|ಆಸ್ಪತ್ರೆ|ಡಾಕ್ಟರ್|ആശുപത്രി|ഹോസ്പിറ്റൽ|ഡോക്ടർ|હોસ્પિટલ|દવાખાનું|ડૉક્ટર|ਹਸਪਤਾਲ|ਡਾਕਟਰ/i,
+  atm: /\batm\b|cash|एटीएम|এটিএম|ஏடிஎம்|ఏటీఎం|ఏటిఎం|ಎಟಿಎಂ|എടിഎം|എ ടി എം|એટીએમ|ਏਟੀਐਮ/i,
+  toilet: /toilet|washroom|restroom|bathroom|शौचालय|टॉयलेट|बाथरूम|শৌচাগার|টয়লেট|கழிப்பறை|டாய்லெட்|మరుగుదొడ్డి|టాయిలెట్|ಶೌಚಾಲಯ|ಟಾಯ್ಲೆಟ್|ശൗചാലയം|ടോയ്‌ലറ്റ്|ടോയ്ലറ്റ്|શૌચાલય|ટોઇલેટ|ਪਖਾਨਾ|ਟਾਇਲਟ/i,
+  puncture: /puncture|tyre|tire|mechanic|repair|garage|पंक्चर|पंचर|मैकेनिक|मेकॅनिक|গ্যারেজ|পাংচার|মেকানিক|பஞ்சர்|மெக்கானிக்|పంక్చర్|మెకానిక్|ಪಂಕ್ಚರ್|ಮೆಕ್ಯಾನಿಕ್|പഞ്ചർ|മെക്കാനിക്|પંક્ચર|મિકેનિક|ਪੰਕਚਰ|ਮਕੈਨਿਕ/i,
+  police: /police|thana|पुलिस|पोलीस|थाना|পুলিশ|থানা|காவல்|போலீஸ்|పోలీస్|ಪೊಲೀಸ್|പോലീസ്|પોલીસ|ਪੁਲਿਸ|ਥਾਣਾ/i,
+};
+// "how far / distance" and "how much is left" (during a ride)
+const FAR = /how far|distance|kitni door|kitna door|kitna dur|kitni dur|kitna bacha|how much left|कितनी दूर|कितना दूर|दूरी|किती दूर|অন্তর|কত দূর|দূরত্ব|எவ்வளவு தூரம்|தூரம்|ఎంత దూరం|దూరం|ಎಷ್ಟು ದೂರ|ದೂರ|എത്ര ദൂര|ദൂരം|കിലോമീറ്റർ|કેટલું દૂર|અંતર|ਕਿੰਨੀ ਦੂਰ|ਦੂਰੀ/i;
+const LEFT = /bacha|baaki|baki|left|remaining|बचा|बाकी|शिल्लक|বাকি|மீதம்|మిగిలి|ಉಳಿದ|ബാക്കി|બાકી|ਬਾਕੀ/i;
+// filler words to remove when the rider names a place: "Indiranagar kitni door hai" -> "Indiranagar"
+const FILLER = /\b(how far is|how far|distance to|distance of|the distance|is it|kitni door hai|kitna door hai|kitni door|kitna door|kitni dur|hai|from here|yahan se|please)\b|कितनी दूर है|कितना दूर है|कितनी दूर|कितना दूर|यहाँ से|किती दूर आहे|किती दूर|কত দূর|কতদূর|எவ்வளவு தூரம்|தூரம்|ఎంత దూరం|ఎంత దూరంలో ఉంది|ಎಷ್ಟು ದೂರ|ಎಷ್ಟು ದೂರದಲ್ಲಿದೆ|എത്ര ദൂരമുണ്ട്|എത്ര ദൂരം|ലേക്ക്|ദൂരം|કેટલું દૂર છે|કેટલું દૂર|ਕਿੰਨੀ ਦੂਰ ਹੈ|ਕਿੰਨੀ ਦੂਰ|[?？।.!]/gi;
+
+const tr = (lang) => N[lang] || N['en-IN'];
+const fill = (s, v) => String(s).replace(/\{(\w)\}/g, (_, k) => v[k] ?? '');
+export const nT = (lang, i, v = {}) => fill(tr(lang)[i], v);
+export const kindName = (lang, kind) => (K[lang] || K['en-IN'])[KINDS.indexOf(kind)];
+
+// Spoken distance: "490 metres", "1.2 km" in the rider's language
+export function sayDist(lang, m) {
+  const [mt, km] = U[lang] || U['en-IN'];
+  if (m < 1000) return `${Math.max(10, Math.round(m / 10) * 10)} ${mt}`;
+  return `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} ${km}`;
+}
+// For speech: no decimal points (the speech cleaner drops "."), so "1100 metres" / "6 km"
+export function speakDist(lang, m) {
+  const [mt, km] = U[lang] || U['en-IN'];
+  if (m < 2000) return `${Math.max(10, Math.round(m / 50) * 50)} ${mt}`;
+  return `${Math.round(m / 1000)} ${km}`;
+}
+export const sayMin = (lang, s) => `${Math.max(1, Math.round(s / 60))} ${(U[lang] || U['en-IN'])[2]}`;
+
+// ---------- understanding the request ----------
+export function nearbyIntent(text, { rideTo } = {}) {
+  const t = String(text || '').trim();
+  if (!t) return null;
+  for (const kind of KINDS) if (SAYS[kind].test(t)) return { type: 'place', kind };
+  if (FAR.test(t)) {
+    const place = t.replace(FILLER, ' ').replace(/\s+/g, ' ').trim();
+    if ((LEFT.test(t) || !place || place.length < 3) && rideTo) return { type: 'left', place: rideTo };
+    if (place.length >= 3) return { type: 'distance', place };
+    if (rideTo) return { type: 'left', place: rideTo };
+  }
+  return null;
+}
+
+// ---------- location + network helpers ----------
+let lastFix = null;
+export function getPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(Object.assign(new Error('no gps'), { code: 'nogps' })); return; }
+    navigator.geolocation.getCurrentPosition(
+      (p) => { lastFix = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; resolve(lastFix); },
+      (e) => (lastFix && Date.now() - lastFix.at < 5 * 60e3 ? resolve(lastFix) : reject(Object.assign(new Error('gps'), { code: e?.code === 1 ? 'denied' : 'nogps' }))),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
+  });
+}
+async function getJSON(url, opts = {}, ms = 8000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { ...opts, signal: ctl.signal, referrerPolicy: 'no-referrer-when-downgrade' });
+    if (!r.ok) throw new Error(`http ${r.status}`);
+    const text = await r.text();
+    if (!/^\s*[[{]/.test(text)) throw new Error('not json');
+    return JSON.parse(text);
+  } finally { clearTimeout(timer); }
+}
+export function haversine(a, b) {
+  const R = 6371000; const r = (x) => (x * Math.PI) / 180;
+  const dLat = r(b.lat - a.lat); const dLon = r(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+// Nominatim asks for at most 1 request per second: space our calls out
+let lastNom = 0;
+async function nominatim(params) {
+  const wait = lastNom + 1100 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastNom = Date.now();
+  const q = new URLSearchParams({ format: 'jsonv2', limit: '8', ...params });
+  return getJSON(`https://nominatim.openstreetmap.org/search?${q}`, {}, 7000);
+}
+const NOM_TERM = { fuel: 'fuel', hospital: 'hospital', atm: 'atm', toilet: 'toilets', puncture: 'tyres', police: 'police' };
+const OVP_TAG = {
+  fuel: '[amenity=fuel]', hospital: '[amenity~"hospital|clinic"]', atm: '[amenity=atm]', toilet: '[amenity=toilets]',
+  puncture: '[shop~"tyres|motorcycle_repair|car_repair|motorcycle"]', police: '[amenity=police]',
+};
+const nameOf = (tags = {}, fallback = '') => tags.name || tags.brand || tags.operator || fallback;
+
+// Nearest places of one kind, sorted by distance. Cached for 2 minutes per kind and area.
+const cache = new Map();
+export async function findNearby(kind, here) {
+  const key = `${kind}:${here.lat.toFixed(3)},${here.lon.toFixed(3)}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < 120e3) return hit.list;
+  let list = null;
+  // 1) Nominatim search inside a box around the rider (widened once if nothing found)
+  for (const d of [0.03, 0.08]) {
+    try {
+      const vb = `${here.lon - d},${here.lat + d},${here.lon + d},${here.lat - d}`;
+      const res = await nominatim({ q: NOM_TERM[kind], viewbox: vb, bounded: '1' });
+      list = res.map((x) => ({ name: x.name || nameOf(x.extratags, x.display_name.split(',')[0]), lat: +x.lat, lon: +x.lon }));
+      if (list.length) break;
+    } catch { list = null; break; }
+  }
+  // 2) Backup: Overpass (OpenStreetMap place data)
+  if (!list || !list.length) {
+    for (const server of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+      try {
+        const q = `[out:json][timeout:8];nwr(around:4000,${here.lat},${here.lon})${OVP_TAG[kind]};out center 12;`;
+        const j = await getJSON(server, { method: 'POST', body: `data=${encodeURIComponent(q)}`, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 9000);
+        list = (j.elements || []).map((e) => ({ name: nameOf(e.tags), lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon })).filter((x) => x.lat != null);
+        break;
+      } catch { list = null; }
+    }
+  }
+  if (!list) throw Object.assign(new Error('search failed'), { code: 'net' });
+  list = list.map((p) => ({ ...p, dist: haversine(here, p) })).sort((a, b) => a.dist - b.dist).slice(0, 5);
+  cache.set(key, { at: Date.now(), list });
+  return list;
+}
+
+// Where is a named place (searched near the rider first)?
+export async function geocode(place, here) {
+  const d = 0.6; // ~65 km box, preferred but not strict
+  const params = { q: place, limit: '1', countrycodes: 'in' };
+  if (here) Object.assign(params, { viewbox: `${here.lon - d},${here.lat + d},${here.lon + d},${here.lat - d}` });
+  const res = await nominatim(params);
+  if (!res.length) return null;
+  return { name: res[0].name || place, lat: +res[0].lat, lon: +res[0].lon };
+}
+
+// Road distance (OSRM) with a city two-wheeler time; falls back to straight line x 1.3
+export async function routeInfo(from, to) {
+  let metres = null;
+  try {
+    const j = await getJSON(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false`, {}, 7000);
+    metres = j.routes?.[0]?.distance ?? null;
+  } catch { /* use the straight-line estimate */ }
+  if (metres == null) metres = haversine(from, to) * 1.3;
+  const seconds = (metres / 1000 / 22) * 3600 + 60; // ~22 km/h average in city traffic, +1 min to park
+  return { metres, seconds };
+}
+
+export const mapsLink = (p) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=driving`;
+
+// ---------- answering: speaks + shows a small card through the app's own helpers ----------
+// ctx = { lang, talk, panel, el, rideTo }
+export async function answerNearby(intent, ctx) {
+  const { lang, talk, panel, el } = ctx;
+  const show = (title, lines = [], link = null) => panel((p) => {
+    p.append(el('h3', 'hm-ph', title));
+    lines.forEach(([big, small]) => {
+      const row = el('div', small ? 'nb-row' : 'nb-row top');
+      row.append(el('b', '', big));
+      if (small) row.append(el('span', '', small));
+      p.append(row);
+    });
+    if (link) { const a = el('a', 'nb-dir', nT(lang, 9)); a.href = link; a.target = '_blank'; a.rel = 'noopener'; p.append(a); }
+  });
+  show(nT(lang, 2));
+  let here;
+  try { here = await getPosition(); } catch (e) {
+    const msg = e.code === 'denied' ? nT(lang, 6) : nT(lang, 5);
+    show(msg); talk(msg, lang); return;
+  }
+  try {
+    if (intent.type === 'place') {
+      const list = await findNearby(intent.kind, here);
+      const k = kindName(lang, intent.kind);
+      if (!list.length) { const m = nT(lang, 4, { k }); show(m); talk(m, lang); return; }
+      const top = list[0];
+      const name = top.name || k;
+      show(`${k}`, [[name, sayDist(lang, top.dist)], ...list.slice(1, 3).map((p) => [p.name || k, sayDist(lang, p.dist)])], mapsLink(top));
+      talk(nT(lang, 3, { k, n: name, d: speakDist(lang, top.dist) }), lang);
+      return;
+    }
+    // distance to a named place, or what's left of the current ride
+    const to = await geocode(intent.place, here);
+    if (!to) { const m = nT(lang, 8, { p: intent.place }); show(m); talk(m, lang); return; }
+    const { metres, seconds } = await routeInfo(here, to);
+    const d = sayDist(lang, metres); const m = sayMin(lang, seconds); const sd = speakDist(lang, metres);
+    const line = intent.type === 'left' ? nT(lang, 10, { d: sd, m }) : nT(lang, 7, { p: intent.place, d: sd, m });
+    show(intent.place, [[d, m]], mapsLink(to));
+    talk(line, lang);
+  } catch {
+    const m = nT(lang, 5); show(m); talk(m, lang);
+  }
+}

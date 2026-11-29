@@ -1,0 +1,202 @@
+// Veloce Ride mode: a full-screen voice companion that keeps listening for the whole ride.
+// The rider just talks: "petrol pump kahan hai", "kitna bacha", "aaj kitna kamaya", "petrol 200",
+// "bachao" (SOS, cancel by voice), "pahunch gaya" (ride done -> asks the earnings).
+// Web limits: the screen stays on (Wake Lock) and Veloce must stay open; listening pauses while Veloce speaks.
+
+import { nearbyIntent, answerNearby, getPosition, geocode, routeInfo, sayDist, sayMin, mapsLink } from './nearby.js';
+
+// [0 title, 1 listening, 2 speaking, 3 paused, 4 pause mic, 5 resume mic, 6 end ride, 7 hint,
+//  8 started (spoken), 9 paused (spoken), 10 cancelled, 11 no mic support]
+const R = {
+  'en-IN': ['Ride mode', 'Listening… ask anything', 'Speaking…', 'Mic paused', 'Pause mic', 'Resume mic', 'End ride', 'Ask: petrol pump, hospital, how far, or say help', 'Ride started. I am listening. Ask me anything on the way', 'Mic paused. Tap the mic to talk', 'Cancelled', 'This browser can’t listen. Open Veloce in Chrome'],
+  'hi-IN': ['राइड मोड', 'सुन रहे हैं… कुछ भी पूछिए', 'बोल रहे हैं…', 'माइक रुका है', 'माइक रोकें', 'माइक चालू करें', 'राइड पूरी करें', 'पूछिए: पेट्रोल पंप, अस्पताल, कितनी दूर, या मदद के लिए बचाओ बोलिए', 'राइड शुरू हो गई। मैं सुन रहा हूँ। रास्ते में कुछ भी पूछिए', 'माइक रुका है। बात करने के लिए माइक दबाइए', 'रद्द कर दिया', 'यह ब्राउज़र सुन नहीं सकता। Veloce को Chrome में खोलें'],
+  'mr-IN': ['राइड मोड', 'ऐकत आहे… काहीही विचारा', 'बोलत आहे…', 'माइक थांबला आहे', 'माइक थांबवा', 'माइक सुरू करा', 'राइड पूर्ण करा', 'विचारा: पेट्रोल पंप, रुग्णालय, किती दूर, किंवा मदतीसाठी वाचवा म्हणा', 'राइड सुरू झाली. मी ऐकत आहे. वाटेत काहीही विचारा', 'माइक थांबला आहे. बोलण्यासाठी माइक दाबा', 'रद्द केले', 'हा ब्राउझर ऐकू शकत नाही. Veloce Chrome मध्ये उघडा'],
+  'bn-IN': ['রাইড মোড', 'শুনছি… যা খুশি জিজ্ঞেস করুন', 'বলছি…', 'মাইক বন্ধ', 'মাইক বন্ধ করুন', 'মাইক চালু করুন', 'রাইড শেষ করুন', 'জিজ্ঞেস করুন: পেট্রোল পাম্প, হাসপাতাল, কত দূর, বা সাহায্যের জন্য বাঁচাও বলুন', 'রাইড শুরু হয়েছে। আমি শুনছি। পথে যা খুশি জিজ্ঞেস করুন', 'মাইক বন্ধ। কথা বলতে মাইক টিপুন', 'বাতিল করা হয়েছে', 'এই ব্রাউজার শুনতে পারে না। Veloce Chrome-এ খুলুন'],
+  'ta-IN': ['சவாரி முறை', 'கேட்கிறேன்… எதையும் கேளுங்கள்', 'பேசுகிறேன்…', 'மைக் நிறுத்தப்பட்டது', 'மைக்கை நிறுத்து', 'மைக்கை இயக்கு', 'சவாரியை முடி', 'கேளுங்கள்: பெட்ரோல் பங்க், மருத்துவமனை, எவ்வளவு தூரம், அல்லது உதவி என்று சொல்லுங்கள்', 'சவாரி தொடங்கியது. நான் கேட்கிறேன். வழியில் எதையும் கேளுங்கள்', 'மைக் நிறுத்தப்பட்டது. பேச மைக்கை அழுத்துங்கள்', 'ரத்து செய்யப்பட்டது', 'இந்த உலாவியால் கேட்க முடியாது. Veloce-ஐ Chrome-இல் திறக்கவும்'],
+  'te-IN': ['రైడ్ మోడ్', 'వింటున్నాను… ఏదైనా అడగండి', 'మాట్లాడుతున్నాను…', 'మైక్ ఆపబడింది', 'మైక్ ఆపండి', 'మైక్ ప్రారంభించండి', 'రైడ్ ముగించండి', 'అడగండి: పెట్రోల్ బంక్, ఆసుపత్రి, ఎంత దూరం, లేదా సహాయం కోసం కాపాడండి అనండి', 'రైడ్ మొదలైంది. నేను వింటున్నాను. దారిలో ఏదైనా అడగండి', 'మైక్ ఆపబడింది. మాట్లాడటానికి మైక్ నొక్కండి', 'రద్దు చేయబడింది', 'ఈ బ్రౌజర్ వినలేదు. Veloce ను Chromeలో తెరవండి'],
+  'kn-IN': ['ರೈಡ್ ಮೋಡ್', 'ಕೇಳುತ್ತಿದ್ದೇನೆ… ಏನಾದರೂ ಕೇಳಿ', 'ಮಾತನಾಡುತ್ತಿದ್ದೇನೆ…', 'ಮೈಕ್ ನಿಲ್ಲಿಸಲಾಗಿದೆ', 'ಮೈಕ್ ನಿಲ್ಲಿಸಿ', 'ಮೈಕ್ ಆನ್ ಮಾಡಿ', 'ರೈಡ್ ಮುಗಿಸಿ', 'ಕೇಳಿ: ಪೆಟ್ರೋಲ್ ಬಂಕ್, ಆಸ್ಪತ್ರೆ, ಎಷ್ಟು ದೂರ, ಅಥವಾ ಸಹಾಯಕ್ಕೆ ಕಾಪಾಡಿ ಎನ್ನಿ', 'ರೈಡ್ ಶುರುವಾಯಿತು. ನಾನು ಕೇಳುತ್ತಿದ್ದೇನೆ. ದಾರಿಯಲ್ಲಿ ಏನಾದರೂ ಕೇಳಿ', 'ಮೈಕ್ ನಿಲ್ಲಿಸಲಾಗಿದೆ. ಮಾತನಾಡಲು ಮೈಕ್ ಒತ್ತಿ', 'ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ', 'ಈ ಬ್ರೌಸರ್ ಕೇಳಲಾಗದು. Veloce ಅನ್ನು Chrome ನಲ್ಲಿ ತೆರೆಯಿರಿ'],
+  'ml-IN': ['റൈഡ് മോഡ്', 'കേൾക്കുന്നു… എന്തും ചോദിക്കൂ', 'സംസാരിക്കുന്നു…', 'മൈക്ക് നിർത്തി', 'മൈക്ക് നിർത്തുക', 'മൈക്ക് ഓണാക്കുക', 'റൈഡ് അവസാനിപ്പിക്കുക', 'ചോദിക്കൂ: പെട്രോൾ പമ്പ്, ആശുപത്രി, എത്ര ദൂരം, അല്ലെങ്കിൽ സഹായത്തിന് രക്ഷിക്കൂ എന്ന് പറയൂ', 'റൈഡ് തുടങ്ങി. ഞാൻ കേൾക്കുന്നുണ്ട്. വഴിയിൽ എന്തും ചോദിക്കൂ', 'മൈക്ക് നിർത്തി. സംസാരിക്കാൻ മൈക്ക് അമർത്തൂ', 'റദ്ദാക്കി', 'ഈ ബ്രൗസറിന് കേൾക്കാനാവില്ല. Veloce Chrome-ൽ തുറക്കൂ'],
+  'gu-IN': ['રાઇડ મોડ', 'સાંભળી રહ્યા છીએ… કંઈપણ પૂછો', 'બોલી રહ્યા છીએ…', 'માઇક બંધ છે', 'માઇક બંધ કરો', 'માઇક ચાલુ કરો', 'રાઇડ પૂરી કરો', 'પૂછો: પેટ્રોલ પંપ, હોસ્પિટલ, કેટલું દૂર, અથવા મદદ માટે બચાવો બોલો', 'રાઇડ શરૂ થઈ. હું સાંભળી રહ્યો છું. રસ્તામાં કંઈપણ પૂછો', 'માઇક બંધ છે. બોલવા માટે માઇક દબાવો', 'રદ કર્યું', 'આ બ્રાઉઝર સાંભળી શકતું નથી. Veloce Chrome માં ખોલો'],
+  'pa-IN': ['ਰਾਈਡ ਮੋਡ', 'ਸੁਣ ਰਹੇ ਹਾਂ… ਕੁਝ ਵੀ ਪੁੱਛੋ', 'ਬੋਲ ਰਹੇ ਹਾਂ…', 'ਮਾਈਕ ਰੁਕਿਆ ਹੈ', 'ਮਾਈਕ ਰੋਕੋ', 'ਮਾਈਕ ਚਾਲੂ ਕਰੋ', 'ਰਾਈਡ ਪੂਰੀ ਕਰੋ', 'ਪੁੱਛੋ: ਪੈਟਰੋਲ ਪੰਪ, ਹਸਪਤਾਲ, ਕਿੰਨੀ ਦੂਰ, ਜਾਂ ਮਦਦ ਲਈ ਬਚਾਓ ਬੋਲੋ', 'ਰਾਈਡ ਸ਼ੁਰੂ ਹੋ ਗਈ। ਮੈਂ ਸੁਣ ਰਿਹਾ ਹਾਂ। ਰਸਤੇ ਵਿੱਚ ਕੁਝ ਵੀ ਪੁੱਛੋ', 'ਮਾਈਕ ਰੁਕਿਆ ਹੈ। ਗੱਲ ਕਰਨ ਲਈ ਮਾਈਕ ਦਬਾਓ', 'ਰੱਦ ਕੀਤਾ', 'ਇਹ ਬ੍ਰਾਊਜ਼ਰ ਸੁਣ ਨਹੀਂ ਸਕਦਾ। Veloce ਨੂੰ Chrome ਵਿੱਚ ਖੋਲ੍ਹੋ'],
+};
+const rT = (lang, i) => (R[lang] || R['en-IN'])[i];
+
+// What the rider may say during a ride (10 languages + English/Hinglish)
+const SOS_WORDS = /\bsos\b|\bhelp\b|bachao|bachaao|emergency|accident|बचाओ|मदद करो|इमरजेंसी|एक्सीडेंट|वाचवा|অ্যাক্সিডেন্ট|বাঁচাও|காப்பாற்று|விபத்து|కాపాడండి|కాపాడు|ప్రమాదం|ಕಾಪಾಡಿ|ಅಪಘಾತ|രക്ഷിക്കൂ|രക്ഷിക്കണേ|അപകടം|બચાવો|અકસ્માત|ਬਚਾਓ|ਹਾਦਸਾ/i;
+const CANCEL_WORDS = /cancel|\bstop\b|ruko|\bnahi\b|\bno\b|theek hoon|thik hoon|i'?m ok|रुको|नहीं|ठीक हूँ|रद्द|थांबा|নাহ|বাতিল|ঠিক আছি|வேண்டாம்|நிறுத்து|சரியாக இருக்கிறேன்|వద్దు|ఆపు|బాగున్నాను|ಬೇಡ|ನಿಲ್ಲಿಸಿ|ಚೆನ್ನಾಗಿದ್ದೇನೆ|വേണ്ട|നിർത്തൂ|കുഴപ്പമില്ല|ના|રોકો|ઠીક છું|ਨਹੀਂ|ਰੁਕੋ|ਠੀਕ ਹਾਂ/i;
+const DONE_WORDS = /ride done|ride over|reached|delivered|pahunch gaya|pahuch gaya|ho gaya|पहुँच गया|पहुंच गया|डिलीवर|पोहोचलो|পৌঁছে গেছি|வந்துவிட்டேன்|சேர்ந்தேன்|చేరుకున్నాను|ತಲುಪಿದೆ|എത്തി|ഡെലിവർ ചെയ്തു|પહોંચી ગયો|ਪਹੁੰਚ ਗਿਆ/i;
+const MUTE_WORDS = /mic (off|band)|stop listening|be quiet|chup|माइक बंद|चुप|मायक बंद|মাইক বন্ধ|மைக் ஆஃப்|మైక్ ఆఫ్|ಮೈಕ್ ಆಫ್|മൈക്ക് ഓഫ്|માઇક બંધ|ਮਾਈਕ ਬੰਦ/i;
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+let st = null; // state of the open ride mode
+
+// ctx = { lang, place, talk, el, btn, appRoot, onEnd(), onSos(), onCancelSos(), sosActive(), onEntryText(text) -> bool, onSummary() }
+export function openRideMode(ctx) {
+  closeRideMode(false);
+  const { lang, el, btn } = ctx;
+  const root = el('div', 'rm'); root.id = 'ride-mode';
+  const top = el('div', 'rm-top');
+  const title = el('p', 'rm-kicker', rT(lang, 0));
+  const dest = el('h2', 'rm-dest', ctx.place);
+  const info = el('p', 'rm-info', '');
+  top.append(title, dest, info);
+  const orb = el('button', 'rm-orb'); orb.type = 'button';
+  orb.innerHTML = '<span class="rm-ring" aria-hidden="true"></span><img src="./img/voice-orb.webp" alt="">';
+  const state = el('p', 'rm-state', '');
+  const heard = el('p', 'rm-heard', '');
+  const card = el('div', 'rm-card'); card.hidden = true;
+  const hint = el('p', 'rm-hint', rT(lang, 7));
+  const row = el('div', 'rm-btns');
+  const pauseBtn = btn('rm-b ghost', rT(lang, 4), () => (st?.paused ? resume() : pause(true)));
+  const sosBtn = btn('rm-b sos', 'SOS', () => ctx.onSos());
+  const endBtn = btn('rm-b end', rT(lang, 6), () => endRide());
+  row.append(pauseBtn, sosBtn, endBtn);
+  root.append(top, orb, state, heard, card, hint, row);
+  ctx.appRoot.append(root);
+
+  st = { ctx, root, orb, state, heard, card, info, pauseBtn, rec: null, active: true, paused: false, speaking: false, quickEnds: 0, startedAt: 0, wake: null, timer: null, dest: null };
+  orb.addEventListener('click', () => (st.paused ? resume() : null));
+
+  // The app tells us when it starts/stops speaking, so we never listen to ourselves
+  st.onSpeak = (e) => { if (!st) return; st.speaking = !!e.detail; if (st.speaking) { stopRec(); setState('speaking'); } else if (st.paused) { setState('paused'); } else { setTimeout(startRec, 350); } };
+  window.addEventListener('veloce-speaking', st.onSpeak);
+  st.onVis = () => { if (document.visibilityState === 'visible' && st) { keepAwake(); startRec(); } };
+  document.addEventListener('visibilitychange', st.onVis);
+
+  keepAwake();
+  refreshInfo();
+  st.timer = setInterval(refreshInfo, 120000);
+  if (!SR) { setState('paused'); heard.textContent = rT(lang, 11); }
+  ctx.talk(rT(lang, 8), lang); // speaking event starts the mic afterwards
+  setTimeout(() => { if (st && !st.speaking) startRec(); }, 1500);
+}
+
+export function isRideModeOpen() { return !!st; }
+export const rideTitle = (lang) => rT(lang, 0);
+
+export function closeRideMode() {
+  if (!st) return;
+  st.active = false;
+  stopRec();
+  clearInterval(st.timer);
+  window.removeEventListener('veloce-speaking', st.onSpeak);
+  document.removeEventListener('visibilitychange', st.onVis);
+  try { st.wake?.release(); } catch { /* ignore */ }
+  st.root.remove();
+  st = null;
+}
+
+function endRide() {
+  const { ctx } = st;
+  closeRideMode();
+  ctx.onEnd();
+}
+
+function setState(s) {
+  if (!st) return;
+  const { lang } = st.ctx;
+  st.orb.classList.toggle('listening', s === 'listening');
+  st.orb.classList.toggle('speaking', s === 'speaking');
+  st.orb.classList.toggle('paused', s === 'paused');
+  st.state.textContent = s === 'listening' ? rT(lang, 1) : s === 'speaking' ? rT(lang, 2) : rT(lang, 3);
+  st.pauseBtn.textContent = st.paused ? rT(lang, 5) : rT(lang, 4);
+}
+
+async function keepAwake() {
+  try { if (st && 'wakeLock' in navigator && document.visibilityState === 'visible') st.wake = await navigator.wakeLock.request('screen'); } catch { /* not allowed: fine */ }
+}
+
+// ---------- the always-on listening loop ----------
+function startRec() {
+  if (!st || !st.active || st.paused || st.speaking || st.rec || !SR) return;
+  // During the "Are you okay?" check (and the emergency screen) that screen owns the mic
+  if (st.ctx.sosActive() || st.ctx.emergencyOpen?.()) { setTimeout(startRec, 1000); return; }
+  const rec = new SR();
+  rec.lang = st.ctx.lang;
+  rec.continuous = true;       // longest sessions Chrome allows -> fewer restarts (and fewer beeps)
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  rec.onresult = (e) => {
+    for (let i = e.resultIndex; i < e.results.length; i += 1) {
+      if (e.results[i].isFinal) handle(String(e.results[i][0].transcript || '').trim());
+    }
+  };
+  rec.onerror = (e) => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') pause(false);
+  };
+  rec.onend = () => {
+    if (!st) return;
+    st.rec = null;
+    const quick = Date.now() - st.startedAt < 1500;
+    st.quickEnds = quick ? st.quickEnds + 1 : 0;
+    const wait = st.quickEnds > 3 ? 2500 : 250; // back off if Chrome keeps ending immediately
+    if (st.active && !st.paused && !st.speaking) setTimeout(startRec, wait);
+  };
+  try {
+    st.rec = rec; st.startedAt = Date.now();
+    rec.start();
+    setState('listening');
+  } catch { st.rec = null; }
+}
+function stopRec() {
+  if (!st?.rec) return;
+  const r = st.rec; st.rec = null;
+  r.onend = null; r.onresult = null; r.onerror = null;
+  try { r.abort(); } catch { /* ignore */ }
+}
+function pause(say = true) {
+  if (!st) return;
+  st.paused = true; stopRec(); setState('paused');
+  if (say) st.ctx.talk(rT(st.ctx.lang, 9), st.ctx.lang);
+}
+function resume() {
+  if (!st) return;
+  st.paused = false; setState('listening'); startRec();
+}
+
+// ---------- what to do with each thing the rider says ----------
+function showCard(build) {
+  if (!st) return;
+  st.card.innerHTML = ''; st.card.hidden = false;
+  build(st.card);
+}
+async function handle(text) {
+  if (!st || !text) return;
+  const { ctx } = st;
+  const { lang } = ctx;
+  st.heard.textContent = `“${text}”`;
+  // An SOS countdown is running: listen for "cancel / main theek hoon"
+  if (ctx.sosActive()) return; // the SOS screen listens for "I'm okay" itself
+  const hasNumber = /\d/.test(text);
+  const near = nearbyIntent(text, { rideTo: ctx.place });
+  if (near && !(hasNumber && near.type === 'place')) {
+    await answerNearby(near, { lang, talk: ctx.talk, el: ctx.el, panel: showCard });
+    return;
+  }
+  if (SOS_WORDS.test(text)) { stopRec(); ctx.onSos(); return; }
+  if (MUTE_WORDS.test(text)) { pause(true); return; }
+  if (DONE_WORDS.test(text)) { endRide(); return; }
+  if (ctx.onSummaryWords(text)) { ctx.onSummary(); return; }
+  if (hasNumber && (await ctx.onEntryText(text))) return;
+  // Anything else (traffic noise, a passer-by) is ignored quietly: no "didn't get that" every few seconds
+}
+
+// Distance left to the destination, refreshed every 2 minutes
+async function refreshInfo() {
+  if (!st) return;
+  const { lang, place } = st.ctx;
+  try {
+    const here = await getPosition();
+    if (!st) return;
+    if (!st.dest) st.dest = await geocode(place, here);
+    if (!st || !st.dest) return;
+    const { metres, seconds } = await routeInfo(here, st.dest);
+    if (!st) return;
+    st.info.textContent = `${sayDist(lang, metres)} · ${sayMin(lang, seconds)}`;
+    if (!st.info.nextSibling?.classList?.contains('rm-dir')) {
+      const a = st.ctx.el('a', 'rm-dir', '↗'); a.href = mapsLink(st.dest); a.target = '_blank'; a.rel = 'noopener'; a.setAttribute('aria-label', 'Directions');
+      st.info.after(a);
+    }
+  } catch { /* no GPS / offline: the info line just stays empty */ }
+}

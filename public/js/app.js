@@ -3,6 +3,8 @@
 import { getSettings, saveSettings, addEntry, getToday, getRange } from './storage.js';
 import { setToken, getToken, syncNow, pushProfile, sendSos as serverSos, makeReceipt, logout } from './sync.js';
 import { parseEntry, parseIntent } from './parser.js';
+import { nearbyIntent, answerNearby, nT, KINDS, kindName, getPosition, geocode } from './nearby.js';
+import { openRideMode, rideTitle } from './ridemode.js';
 import { listen, speak } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
@@ -114,14 +116,33 @@ async function deviceSpeak(text, lang) {
     try { synth.speak(u); synth.resume?.(); } catch { fin(false); }
   });
 }
+// Track every speech recognizer the app opens, so speaking switches the mic off everywhere (no self-hearing)
+const liveRecs = new Set();
+['SpeechRecognition', 'webkitSpeechRecognition'].forEach((k) => {
+  const Orig = window[k];
+  if (!Orig || Orig.__veloceWrapped) return;
+  function Tracked(...args) {
+    const r = new Orig(...args);
+    liveRecs.add(r);
+    try { r.addEventListener('end', () => liveRecs.delete(r)); } catch { /* ignore */ }
+    return r;
+  }
+  Tracked.prototype = Orig.prototype;
+  Tracked.__veloceWrapped = true;
+  window[k] = Tracked;
+});
+function micOffForSpeech() { liveRecs.forEach((r) => { try { r.abort(); } catch { /* ignore */ } }); liveRecs.clear(); }
+let speakingNow = 0;
+const speakingEvent = () => window.dispatchEvent(new CustomEvent('veloce-speaking', { detail: speakingNow > 0 }));
 async function talk(text, lang) {
   const clean = speakable(text);
   if (!clean) return;
+  speakingNow += 1; speakingEvent(); micOffForSpeech();
   try {
     if (await hasSarvam()) { voiceInfo.engine = 'Sarvam'; await speak(clean, { lang }); return; }
     if (await deviceSpeak(clean, lang)) { voiceInfo.engine = 'phone voice'; return; }
     if (navigator.onLine !== false) { voiceInfo.engine = 'online voice'; await onlineSay(clean, lang); }
-  } catch { /* the words are on screen */ }
+  } catch { /* the words are on screen */ } finally { speakingNow = Math.max(0, speakingNow - 1); speakingEvent(); }
 }
 
 function show(id) {
@@ -398,6 +419,7 @@ $('otp-mic').addEventListener('click', async () => {
 
 // After login: next screen (built in the next step)
 async function goNext() {
+  hm.greeted = false; // greet on every fresh login
   let settings = {};
   try { settings = await getSettings(); } catch { /* ignore */ }
   if (settings.name) startHome();
@@ -405,7 +427,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=18').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=19').then((reg) => {
     reg.update();
   }).catch(() => {});
 }
@@ -948,7 +970,8 @@ const H = {
 };
 const hT = (i, vars = {}) => String((H[pf.lang] || H['en-IN'])[i]).replace(/\{(\w)\}/g, (_, k) => vars[k] ?? '');
 const inr = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
-const sayAmt = (n) => `${Math.round(n)} ${hT(27)}`;
+const MINUS = { 'en-IN': 'minus', 'hi-IN': 'माइनस', 'mr-IN': 'मायनस', 'bn-IN': 'মাইনাস', 'ta-IN': 'மைனஸ்', 'te-IN': 'మైనస్', 'kn-IN': 'ಮೈನಸ್', 'ml-IN': 'മൈനസ്', 'gu-IN': 'માઇનસ', 'pa-IN': 'ਮਾਈਨਸ' };
+const sayAmt = (n) => `${n < 0 ? `${MINUS[pf.lang] || 'minus'} ` : ''}${Math.abs(Math.round(n))} ${hT(27)}`;
 const hm = { s: {}, pending: null, busy: false };
 
 let hmGreeted = false;
@@ -1200,24 +1223,7 @@ async function showRouteReview(route, lang = 'en-IN') {
 function wireRouteVoice() {
   if (hmRouteWired) return;
   hmRouteWired = true;
-  const mic = $('hm-route-mic');
-  const sub = $('hm-route-sub');
-  const ask = async () => {
-    const lang = pf.lang || hm.s.lang || 'en-IN';
-    mic.classList.add('listening');
-    sub.textContent = hT(33);
-    try {
-      const heard = await listenRouteBrowser(lang);
-      mic.classList.remove('listening');
-      if (heard) await showRouteReview(heard, lang);
-      else sub.textContent = hT(34);
-    } catch {
-      mic.classList.remove('listening');
-      sub.textContent = hT(32);
-    }
-  };
-  mic.addEventListener('click', ask);
-  return ask;
+  $('hm-route-mic').addEventListener('click', () => orbListen('dest'));
 }
 
 async function startHome() {
@@ -1225,6 +1231,7 @@ async function startHome() {
   if (hm.s.lang) pf.lang = hm.s.lang;
   document.querySelectorAll('#home [data-h], #receipt [data-h], #sos-over [data-h]').forEach((el) => { el.textContent = hT(+el.dataset.h); });
   $('hm-hi').textContent = `${hT(0)}, ${hm.s.name || ''}`.replace(/,\s*$/, '');
+  renderHero();
   $('hm-amt').placeholder = '₹';
   show('home');
   renderVehicle();
@@ -1233,32 +1240,12 @@ async function startHome() {
     const p = hm.s.contacts?.[0]?.phone || hm.s.contactPhone || '';
     const name = hm.s.contacts?.[0]?.name || hm.s.contactName || '';
     callBtn.textContent = name ? `📞 ${name}` : (p ? `📞 ${p}` : hT(26));
-    callBtn.onclick = (e) => {
-      e.preventDefault();
-      const lang = pf.lang || hm.s.lang || 'en-IN';
-      const cfg = SOS_I18N[lang] || SOS_I18N['en-IN'];
-      triggerEmergencyCall(cfg, lang);
-    };
+    callBtn.onclick = (e) => { e.preventDefault(); window.location.href = `tel:${p || '112'}`; };
   }
   await refreshToday();
   refreshWeek();
 
-  const askRoute = wireRouteVoice();
-  if (!hmGreeted) {
-    hmGreeted = true;
-    const lang = pf.lang || hm.s.lang || 'en-IN';
-    const who = hm.s.name ? `${hm.s.name}` : '';
-    const greetFn = ROUTE_GREET[lang] || ROUTE_GREET['en-IN'];
-    const greeting = greetFn(who);
-    const runGreeting = async () => {
-      await talk(greeting, lang);
-      askRoute?.();
-    };
-    runGreeting();
-    document.addEventListener('pointerdown', () => {
-      if (!voiceInfo.unlocked) runGreeting();
-    }, { once: true });
-  }
+  wireRouteVoice();
 }
 
 // ---------- 1. Revenue ----------
@@ -1574,91 +1561,62 @@ async function triggerEmergencyCall(cfg, lang) {
   clearInterval(sosTick);
   if (sosRecognition) { try { sosRecognition.abort(); } catch {} sosRecognition = null; }
   $('sos-over').hidden = true;
+  const T = (i, v = {}) => String((SOS2[lang] || SOS2['en-IN'])[i]).replace(/\{(\w)\}/g, (_, k) => v[k] ?? '');
 
-  // 1. Open Dual Emergency Screen
   const s = await getSettings().catch(() => ({}));
-  const primaryPhone = s.contacts?.[0]?.phone || s.contactPhone || '+91 98765 43210';
-  const primaryName = s.contacts?.[0]?.name || s.contactName || 'Emergency Contact';
+  const contacts = (s.contacts || []).filter((c) => c && c.phone);
+  if (!contacts.length && s.contactPhone) contacts.push({ name: s.contactName || '', phone: s.contactPhone });
+  const first = contacts[0] || null;
   const riderName = s.name || 'a Veloce rider';
-  const cleanNum = primaryPhone.replace(/[^\d+]/g, '');
-  const waNum = cleanNum.replace(/^\+/, '');
 
-  $('call-contact-name').textContent = primaryName;
-  $('call-contact-phone').textContent = primaryPhone;
-  $('call-status').textContent = 'Dialing Contact & Dispatching GPS Alerts…';
-  $('call-timer').hidden = false;
+  $('call-badge-text').textContent = T(0);
+  $('call-contact-name').textContent = first ? (first.name || first.phone) : T(10);
+  $('call-contact-phone').textContent = first ? first.phone : '';
+  $('call-status').textContent = T(1);
+  $('call-timer').hidden = true;
+  $('call-sms-card').hidden = true;
+  const dial = $('call-dial'); const sms = $('call-sms-send'); const wa = $('call-wa-send');
+  dial.hidden = !first; sms.hidden = !first; wa.hidden = !first;
+  if (first) { dial.href = `tel:${first.phone}`; dial.textContent = `📞 ${T(7, { n: first.name || first.phone })}`; }
+  sms.textContent = `📩 ${T(6)}`;
+  wa.textContent = `🟢 ${T(12)}`;
+  $('call-112').textContent = `🚑 ${T(8)}`;
+  $('call-end').textContent = T(9);
   $('call-over').hidden = false;
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+  startSiren(); // her siren: 10 s, stops on any button, cancel, close or leaving the app
+  // Her auto-dial: open the phone's dialer with the contact (the rider or a bystander presses call)
+  // (phones only: a laptop has no dialer, and opening tel: there would replace the page)
+  if (first && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) setTimeout(() => { if (!$('call-over').hidden) window.location.href = `tel:${first.phone}`; }, 1200);
 
-  startSiren();
+  // Location, then the server SMS (only if the server really sends it), else the phone's SMS app
+  const c = await here();
+  const where = c ? `https://maps.google.com/?q=${c.latitude.toFixed(5)},${c.longitude.toFixed(5)}` : '';
+  $('call-status').textContent = c ? T(2) : T(3);
+  const msg = `SOS from ${riderName}. I need help.${where ? ` My location: ${where}` : ''}${s.vehicleNo ? ` Vehicle: ${s.vehicleNo}` : ''}`;
+  if (first) {
+    sms.href = `sms:${contacts.map((x) => x.phone).join(',')}?&body=${encodeURIComponent(msg)}`;
+    wa.href = `https://wa.me/${first.phone.replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
+  }
+  const mapEl = $('call-sms-map');
+  mapEl.hidden = !where; if (where) { mapEl.href = where; mapEl.textContent = '📍 Google Maps'; }
 
-  callSeconds = 0;
-  clearInterval(callTimerInterval);
-  callTimerInterval = setInterval(() => {
-    callSeconds += 1;
-    const mm = String(Math.floor(callSeconds / 60)).padStart(2, '0');
-    const ss = String(callSeconds % 60).padStart(2, '0');
-    $('call-timer').textContent = `${mm}:${ss}`;
-  }, 1000);
-
-  // 2. Transmit Live GPS Coordinates & Prepare One-Tap Dispatches
-  here().then(async (c) => {
-    const mapUrl = c ? `https://maps.google.com/?q=${c.latitude.toFixed(5)},${c.longitude.toFixed(5)}` : 'https://maps.google.com';
-    const linkEl = $('call-sms-map');
-    if (linkEl) {
-      linkEl.href = mapUrl;
-      linkEl.textContent = c ? `📍 View Live GPS: ${c.latitude.toFixed(4)}, ${c.longitude.toFixed(4)}` : '📍 Live GPS Location Transmitted';
-    }
-    const msgEl = $('call-sms-msg');
-    if (msgEl) {
-      msgEl.textContent = `SOS: Accident reported for ${riderName}. Live GPS location ready for dispatch.`;
-    }
-
-    const emergencyMsg = `🚨 *VELOCE SOS EMERGENCY ALERT!*\n` +
-      `Rider: ${riderName}\n` +
-      `Emergency: ⚠️ ACCIDENT REPORTED / CRASH DETECTED\n` +
-      (s.vehicleNo ? `Vehicle: ${s.vehicleNo}\n` : '') +
-      `📍 Live Google Maps Location:\n${mapUrl}\n` +
-      `Please call back or send medical help immediately!`;
-
-    const waLink = $('call-wa-send');
-    if (waLink) {
-      waLink.href = `https://wa.me/${waNum}?text=${encodeURIComponent(emergencyMsg)}`;
-    }
-    const smsLink = $('call-sms-send');
-    if (smsLink) {
-      smsLink.href = `sms:${cleanNum}?body=${encodeURIComponent(emergencyMsg)}`;
-    }
-    const dialLink = $('call-real-dial');
-    if (dialLink) {
-      dialLink.href = `tel:${cleanNum}`;
-    }
-
-    if (getToken()) {
-      try { await serverSos({ lat: c?.latitude ?? null, lng: c?.longitude ?? null }); } catch {}
-    }
-  });
-
-  // 3. Announce Native Voice Alert Aloud through speaker
-  const voiceMsgFn = SERVER_CALL_VOICE[lang] || SERVER_CALL_VOICE['en-IN'];
-  const voiceMsg = voiceMsgFn(riderName);
-  talk(voiceMsg, lang);
-
-  // 4. Auto-trigger direct cellular call after 1.2 seconds so dialer pops to call other phone
-  setTimeout(() => {
-    if (!$('call-over').hidden) {
-      window.location.href = `tel:${cleanNum}`;
-    }
-  }, 1200);
+  let sent = false;
+  if (first && getToken()) { try { sent = !!(await serverSos({ lat: c?.latitude ?? null, lng: c?.longitude ?? null })).sent; } catch { sent = false; } }
+  $('call-sms-card').hidden = !first;
+  $('call-sms-badge').textContent = sent ? T(4) : T(5);
+  $('call-sms-badge').classList.toggle('ok', sent);
+  $('call-sms-msg').textContent = msg;
+  if (!first) { talk(T(10), lang); return; }
+  talk(sent ? `${sosSent()}. ${T(11, { n: first.name || '' })}` : T(11, { n: first.name || '' }), lang);
 }
 
 $('call-end')?.addEventListener('click', () => {
-  clearInterval(callTimerInterval);
-  stopSiren();
   $('call-over').hidden = true;
   try { window.speechSynthesis?.cancel(); } catch {}
 });
 
-$('call-real-dial')?.addEventListener('click', () => { stopSiren(); });
+['call-real-dial', 'call-dial', 'call-112', 'call-end'].forEach((id) => $(id)?.addEventListener('click', () => { stopSiren(); }));
 $('call-wa-send')?.addEventListener('click', () => { stopSiren(); });
 $('call-sms-send')?.addEventListener('click', () => { stopSiren(); });
 
@@ -1676,10 +1634,11 @@ $('sos-call-now')?.addEventListener('click', () => {
 
 // Interactive Safety Countdown: "Are you okay?" in native language
 function startSosCountdown() {
+  if (!$('sos-over').hidden) return; // already counting down (tap + hold could both fire)
   sosCancelled = false;
   const lang = pf.lang || hm.s.lang || 'en-IN';
   const cfg = SOS_I18N[lang] || SOS_I18N['en-IN'];
-  let n = 5;
+  let n = 15;
 
   $('sos-n').textContent = n;
   $('sos-q').textContent = cfg.q;
@@ -1688,8 +1647,12 @@ function startSosCountdown() {
   $('sos-call-now').textContent = cfg.btnCall;
   $('sos-over').hidden = false;
 
-  // Ask aloud in native language: "Are you okay? Are you okay?"
-  talk(cfg.q, lang);
+  // Ask aloud first; start listening only after the question ends, so the app never hears itself say "okay"
+  talk(cfg.q, lang).finally(() => { if (!sosCancelled && !$('sos-over').hidden) startSosListening(cfg, lang); });
+  startSosTimer(cfg, lang, n);
+}
+
+function startSosListening(cfg, lang) {
 
   // Start voice recognition to listen for positive/negative words
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1702,7 +1665,9 @@ function startSosCountdown() {
       sosRecognition.interimResults = true;
       sosRecognition.onresult = (e) => {
         if (sosCancelled) return;
-        const text = Array.from(e.results).map(r => r[0].transcript).join(' ').toLowerCase();
+        const text = String(e.results[e.results.length - 1]?.[0]?.transcript || '').toLowerCase();
+        // "not okay" / "theek nahi" must never cancel: it means help
+        if (NOT_OK.test(text)) { triggerEmergencyCall(cfg, lang); return; }
         // If positive: cancel SOS immediately!
         if (cfg.posRegex.test(text)) {
           stopSosWithCancel(cfg, lang);
@@ -1718,6 +1683,9 @@ function startSosCountdown() {
     } catch { /* mic unavailable */ }
   }
 
+}
+
+function startSosTimer(cfg, lang, n) {
   clearInterval(sosTick);
   sosTick = setInterval(() => {
     if (sosCancelled) { clearInterval(sosTick); return; }
@@ -1911,3 +1879,357 @@ const SOS_SENT = {
 const sosSent = () => SOS_SENT[pf.lang] || SOS_SENT['en-IN'];
 // When a sync brings entries from the server (e.g. first login on a new phone), refresh the home numbers.
 setInterval(() => { if (getToken() && document.getElementById('home')?.classList.contains('active')) { refreshToday(); refreshWeek(); } }, 30000);
+
+// =================== Main window: voice orb + "Hello, <name> · Welcome" ===================
+const HELLO = { // [hello, welcome]
+  'en-IN': ['Hello', 'Welcome'], 'hi-IN': ['नमस्ते', 'आपका स्वागत है'], 'mr-IN': ['नमस्कार', 'तुमचे स्वागत आहे'],
+  'bn-IN': ['নমস্কার', 'আপনাকে স্বাগতম'], 'ta-IN': ['வணக்கம்', 'உங்களை வரவேற்கிறோம்'], 'te-IN': ['నమస్తే', 'మీకు స్వాగతం'],
+  'kn-IN': ['ನಮಸ್ಕಾರ', 'ನಿಮಗೆ ಸ್ವಾಗತ'], 'ml-IN': ['നമസ്കാരം', 'സ്വാഗതം'], 'gu-IN': ['નમસ્તે', 'તમારું સ્વાગત છે'],
+  'pa-IN': ['ਸਤ ਸ੍ਰੀ ਅਕਾਲ', 'ਜੀ ਆਇਆਂ ਨੂੰ'],
+};
+function renderHero() {
+  const [hello, welcome] = HELLO[pf.lang] || HELLO['en-IN'];
+  const name = hm.s.name || '';
+  $('hm-hello').textContent = name ? `${hello}, ${name}` : hello;
+  $('hm-welcome').textContent = welcome;
+  $('hm-state').textContent = '';
+  // Keep the "Earned or spent?" question and the heard words visible under the orb
+  const hero = $('hm-hero');
+  if (!hero.dataset.moved) { hero.dataset.moved = '1'; hero.append($('hm-heard'), $('hm-ask')); }
+  // Say it once each time the rider arrives on the main window from login / setup
+  renderMenu();
+  if (!hm.greeted) {
+    hm.greeted = true;
+    setTimeout(async () => {
+      await talk(`${hello} ${name}. ${welcome}. ${wT(0)}`, pf.lang);
+      if ($('home').classList.contains('active') && !hm.mode) orbListen('menu', { quiet: true });
+    }, 350);
+  }
+}
+// Tap the orb = the same voice logging as before (earnings, "aaj kitna", "help" for SOS)
+$('hm-orb').addEventListener('click', () => orbListen('menu'));
+// Tap the greeting to edit language, name and age
+$('hm-hello').addEventListener('click', () => startProfile({ ...hm.s, fromHome: true }));
+// Mirror the mic state onto the orb
+new MutationObserver(() => {
+  const on = $('hm-mic').classList.contains('listening');
+  $('hm-orb').classList.toggle('listening', on);
+  $('hm-state').textContent = on ? hT(7) : '';
+}).observe($('hm-mic'), { attributes: true, attributeFilter: ['class'] });
+
+// =================== Home menu: "What would you like to do today?" ===================
+// [0 question, 1 ride, 2 earnings, 3 deliveries, 4 where going, 5 going to {d}, 6 open map, 7 ride done,
+//  8 how much earned, 9 no pending, 10 {n} pending next {d}, 11 add delivery, 12 where is delivery,
+//  13 added {d}, 14 done, 15 close, 16 this week, 17 didn't get it]
+const W = {
+  'en-IN': ['What would you like to do today?', 'Start a ride', 'Check earnings', 'Pending deliveries', 'Where are you going?', 'Going to {d}', 'Open map', 'Ride done', 'How much did you earn?', 'No pending deliveries', 'You have {n} pending deliveries. Next is {d}', 'Add delivery', 'Where is the delivery?', 'Added {d}', 'Done', 'Close', 'This week', 'Sorry, I didn’t get that. Tap an option or speak again'],
+  'hi-IN': ['आज आप क्या करना चाहते हैं?', 'राइड शुरू करें', 'कमाई देखें', 'बाकी डिलीवरी', 'आप कहाँ जा रहे हैं?', '{d} जा रहे हैं', 'मैप खोलें', 'राइड पूरी', 'आपने कितना कमाया?', 'कोई डिलीवरी बाकी नहीं', 'आपकी {n} डिलीवरी बाकी हैं। अगली है {d}', 'डिलीवरी जोड़ें', 'डिलीवरी कहाँ है?', '{d} जोड़ दिया', 'हो गया', 'बंद करें', 'इस हफ्ते', 'माफ़ कीजिए, समझ नहीं आया। कोई विकल्प दबाएँ या फिर से बोलें'],
+  'mr-IN': ['आज तुम्हाला काय करायचे आहे?', 'राइड सुरू करा', 'कमाई पाहा', 'बाकी डिलिव्हरी', 'तुम्ही कुठे जात आहात?', '{d} ला जात आहे', 'नकाशा उघडा', 'राइड पूर्ण', 'तुम्ही किती कमावले?', 'कोणतीही डिलिव्हरी बाकी नाही', 'तुमच्या {n} डिलिव्हरी बाकी आहेत. पुढची {d}', 'डिलिव्हरी जोडा', 'डिलिव्हरी कुठे आहे?', '{d} जोडले', 'झाले', 'बंद करा', 'या आठवड्यात', 'माफ करा, समजले नाही. एखादा पर्याय दाबा किंवा पुन्हा बोला'],
+  'bn-IN': ['আজ আপনি কী করতে চান?', 'রাইড শুরু করুন', 'আয় দেখুন', 'বাকি ডেলিভারি', 'আপনি কোথায় যাচ্ছেন?', '{d} যাচ্ছেন', 'ম্যাপ খুলুন', 'রাইড শেষ', 'আপনি কত আয় করলেন?', 'কোনো ডেলিভারি বাকি নেই', 'আপনার {n}টি ডেলিভারি বাকি। পরেরটি {d}', 'ডেলিভারি যোগ করুন', 'ডেলিভারি কোথায়?', '{d} যোগ হয়েছে', 'হয়ে গেছে', 'বন্ধ করুন', 'এই সপ্তাহে', 'দুঃখিত, বুঝতে পারিনি। একটি বিকল্প টিপুন বা আবার বলুন'],
+  'ta-IN': ['இன்று நீங்கள் என்ன செய்ய விரும்புகிறீர்கள்?', 'சவாரி தொடங்கு', 'வருமானம் பார்', 'நிலுவை டெலிவரிகள்', 'நீங்கள் எங்கே போகிறீர்கள்?', '{d} நோக்கி', 'வரைபடம் திற', 'சவாரி முடிந்தது', 'நீங்கள் எவ்வளவு சம்பாதித்தீர்கள்?', 'நிலுவை டெலிவரி இல்லை', 'உங்களுக்கு {n} டெலிவரிகள் நிலுவையில் உள்ளன. அடுத்தது {d}', 'டெலிவரி சேர்', 'டெலிவரி எங்கே?', '{d} சேர்க்கப்பட்டது', 'முடிந்தது', 'மூடு', 'இந்த வாரம்', 'மன்னிக்கவும், புரியவில்லை. ஒரு விருப்பத்தை அழுத்துங்கள் அல்லது மீண்டும் பேசுங்கள்'],
+  'te-IN': ['ఈరోజు మీరు ఏమి చేయాలనుకుంటున్నారు?', 'రైడ్ ప్రారంభించండి', 'సంపాదన చూడండి', 'పెండింగ్ డెలివరీలు', 'మీరు ఎక్కడికి వెళ్తున్నారు?', '{d} కి వెళ్తున్నారు', 'మ్యాప్ తెరవండి', 'రైడ్ పూర్తయింది', 'మీరు ఎంత సంపాదించారు?', 'పెండింగ్ డెలివరీలు లేవు', 'మీకు {n} డెలివరీలు పెండింగ్‌లో ఉన్నాయి. తర్వాతది {d}', 'డెలివరీ జోడించండి', 'డెలివరీ ఎక్కడ?', '{d} జోడించబడింది', 'పూర్తయింది', 'మూసివేయండి', 'ఈ వారం', 'క్షమించండి, అర్థం కాలేదు. ఒక ఎంపికను నొక్కండి లేదా మళ్ళీ చెప్పండి'],
+  'kn-IN': ['ಇಂದು ನೀವು ಏನು ಮಾಡಲು ಬಯಸುತ್ತೀರಿ?', 'ರೈಡ್ ಪ್ರಾರಂಭಿಸಿ', 'ಗಳಿಕೆ ನೋಡಿ', 'ಬಾಕಿ ಡೆಲಿವರಿಗಳು', 'ನೀವು ಎಲ್ಲಿಗೆ ಹೋಗುತ್ತಿದ್ದೀರಿ?', '{d} ಗೆ ಹೋಗುತ್ತಿದ್ದೀರಿ', 'ನಕ್ಷೆ ತೆರೆಯಿರಿ', 'ರೈಡ್ ಮುಗಿಯಿತು', 'ನೀವು ಎಷ್ಟು ಗಳಿಸಿದಿರಿ?', 'ಬಾಕಿ ಡೆಲಿವರಿಗಳಿಲ್ಲ', 'ನಿಮಗೆ {n} ಡೆಲಿವರಿಗಳು ಬಾಕಿ ಇವೆ. ಮುಂದಿನದು {d}', 'ಡೆಲಿವರಿ ಸೇರಿಸಿ', 'ಡೆಲಿವರಿ ಎಲ್ಲಿ?', '{d} ಸೇರಿಸಲಾಗಿದೆ', 'ಮುಗಿಯಿತು', 'ಮುಚ್ಚಿ', 'ಈ ವಾರ', 'ಕ್ಷಮಿಸಿ, ಅರ್ಥವಾಗಲಿಲ್ಲ. ಒಂದು ಆಯ್ಕೆ ಒತ್ತಿ ಅಥವಾ ಮತ್ತೆ ಹೇಳಿ'],
+  'ml-IN': ['ഇന്ന് നിങ്ങൾക്ക് എന്താണ് ചെയ്യേണ്ടത്?', 'റൈഡ് തുടങ്ങുക', 'വരുമാനം കാണുക', 'ബാക്കി ഡെലിവറികൾ', 'നിങ്ങൾ എവിടേക്കാണ് പോകുന്നത്?', '{d} ലേക്ക് പോകുന്നു', 'മാപ്പ് തുറക്കുക', 'റൈഡ് കഴിഞ്ഞു', 'നിങ്ങൾ എത്ര സമ്പാദിച്ചു?', 'ബാക്കി ഡെലിവറികളില്ല', 'നിങ്ങൾക്ക് {n} ഡെലിവറികൾ ബാക്കിയുണ്ട്. അടുത്തത് {d}', 'ഡെലിവറി ചേർക്കുക', 'ഡെലിവറി എവിടെയാണ്?', '{d} ചേർത്തു', 'കഴിഞ്ഞു', 'അടയ്ക്കുക', 'ഈ ആഴ്ച', 'ക്ഷമിക്കണം, മനസ്സിലായില്ല. ഒരു ഓപ്ഷൻ അമർത്തൂ അല്ലെങ്കിൽ വീണ്ടും പറയൂ'],
+  'gu-IN': ['આજે તમે શું કરવા માંગો છો?', 'રાઇડ શરૂ કરો', 'કમાણી જુઓ', 'બાકી ડિલિવરી', 'તમે ક્યાં જાઓ છો?', '{d} જઈ રહ્યા છો', 'નકશો ખોલો', 'રાઇડ પૂરી', 'તમે કેટલું કમાયા?', 'કોઈ ડિલિવરી બાકી નથી', 'તમારી {n} ડિલિવરી બાકી છે. આગળની {d}', 'ડિલિવરી ઉમેરો', 'ડિલિવરી ક્યાં છે?', '{d} ઉમેર્યું', 'થઈ ગયું', 'બંધ કરો', 'આ અઠવાડિયે', 'માફ કરશો, સમજાયું નહીં. કોઈ વિકલ્પ દબાવો અથવા ફરી બોલો'],
+  'pa-IN': ['ਅੱਜ ਤੁਸੀਂ ਕੀ ਕਰਨਾ ਚਾਹੁੰਦੇ ਹੋ?', 'ਰਾਈਡ ਸ਼ੁਰੂ ਕਰੋ', 'ਕਮਾਈ ਦੇਖੋ', 'ਬਾਕੀ ਡਿਲੀਵਰੀਆਂ', 'ਤੁਸੀਂ ਕਿੱਥੇ ਜਾ ਰਹੇ ਹੋ?', '{d} ਜਾ ਰਹੇ ਹੋ', 'ਨਕਸ਼ਾ ਖੋਲ੍ਹੋ', 'ਰਾਈਡ ਪੂਰੀ', 'ਤੁਸੀਂ ਕਿੰਨਾ ਕਮਾਇਆ?', 'ਕੋਈ ਡਿਲੀਵਰੀ ਬਾਕੀ ਨਹੀਂ', 'ਤੁਹਾਡੀਆਂ {n} ਡਿਲੀਵਰੀਆਂ ਬਾਕੀ ਹਨ। ਅਗਲੀ {d}', 'ਡਿਲੀਵਰੀ ਜੋੜੋ', 'ਡਿਲੀਵਰੀ ਕਿੱਥੇ ਹੈ?', '{d} ਜੋੜ ਦਿੱਤੀ', 'ਹੋ ਗਿਆ', 'ਬੰਦ ਕਰੋ', 'ਇਸ ਹਫ਼ਤੇ', 'ਮਾਫ਼ ਕਰਨਾ, ਸਮਝ ਨਹੀਂ ਆਇਆ। ਕੋਈ ਵਿਕਲਪ ਦਬਾਓ ਜਾਂ ਦੁਬਾਰਾ ਬੋਲੋ'],
+};
+const wT = (i, vars = {}) => String((W[pf.lang] || W['en-IN'])[i]).replace(/\{(\w)\}/g, (_, k) => vars[k] ?? '');
+
+// Spoken words that pick an option, in all 10 languages (plus common English/Hinglish)
+const OPT_WORDS = {
+  ride: /ride|trip|drive|navigat|savari|sawari|chalo|shuru|सवारी|राइड|ट्रिप|चलो|शुरू|सुरू|चला|রাইড|যাত্রা|চলো|சவாரி|பயணம்|ரைடு|ரைட்|போகலாம்|రైడ్|ప్రయాణం|వెళ్దాం|ರೈಡ್|ಪ್ರಯಾಣ|ಹೋಗೋಣ|റൈഡ്|യാത്ര|പോകാം|ട്രിപ്പ്|રાઇડ|સવારી|ચાલો|ਰਾਈਡ|ਸਵਾਰੀ|ਚੱਲੋ/i,
+  earn: /earn|income|money|how much|kamai|kitna|hisaab|hisab|कमाई|कितना|हिसाब|पैसे|किती|हिशोब|আয়|কত|হিসাব|টাকা|வருமானம்|சம்பா|எவ்வளவு|கணக்கு|సంపాదన|ఎంత|లెక్క|డబ్బు|ಗಳಿಕೆ|ಎಷ್ಟು|ಲೆಕ್ಕ|ಹಣ|വരുമാനം|എത്ര|കണക്ക്|പൈസ|കാശ്|કમાણી|કેટલું|હિસાબ|પૈસા|ਕਮਾਈ|ਕਿੰਨਾ|ਹਿਸਾਬ|ਪੈਸੇ/i,
+  del: /deliver|order|pending|parcel|डिलीवरी|डिलिव्हरी|ऑर्डर|बाकी|पार्सल|ডেলিভারি|অর্ডার|বাকি|டெலிவரி|ஆர்டர்|நிலுவை|డెలివరీ|ఆర్డర్|పెండింగ్|ಡೆಲಿವರಿ|ಆರ್ಡರ್|ಬಾಕಿ|ഡെലിവറി|ഓർഡർ|ബാക്കി|ડિલિવરી|ઓર્ડર|બાકી|ਡਿਲੀਵਰੀ|ਆਰਡਰ|ਬਾਕੀ/i,
+};
+
+function renderMenu() {
+  document.querySelectorAll('#hm-opts [data-w]').forEach((el) => { el.textContent = wT(+el.dataset.w); });
+  const nb = document.querySelector('#hm-opts [data-n]'); if (nb) nb.textContent = nT(pf.lang, 0);
+  $('hm-q').textContent = wT(0);
+  if (hm.s.ride?.to) showRide(hm.s.ride.to, false); // a ride still in progress (e.g. back from Maps)
+}
+
+const mapsUrl = (place) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}&travelmode=driving`;
+function panel(build) {
+  const p = $('hm-panel');
+  p.innerHTML = ''; p.hidden = false;
+  build(p);
+  const x = document.createElement('button'); x.type = 'button'; x.className = 'hm-px'; x.textContent = wT(15);
+  x.addEventListener('click', closePanel);
+  p.append(x);
+}
+function closePanel() { $('hm-panel').hidden = true; $('hm-panel').innerHTML = ''; hm.mode = null; }
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const btn = (cls, text, on) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', on); return b; };
+
+// ---------- listening on the main window ----------
+let orbSeq = 0;
+async function orbListen(mode = 'menu', { quiet = false } = {}) {
+  // A passive "menu" listen never interrupts; a deliberate one (destination, amount, drop...) takes over the mic
+  if (hm.busy && mode === 'menu') return;
+  const my = ++orbSeq;
+  hm.busy = true; hm.mode = mode;
+  $('hm-orb').classList.add('listening'); $('hm-state').textContent = hT(7);
+  $('hm-route-mic')?.classList.toggle('listening', mode === 'dest');
+  if (mode === 'dest' && $('hm-route-sub')) $('hm-route-sub').textContent = hT(33);
+  try {
+    const heard = toAsciiDigits(await listen({ lang: pf.lang })).trim();
+    $('hm-heard').textContent = `“${heard}”`;
+    if (mode === 'dest') return startRide(heard);
+    if (mode === 'drop') return addDelivery(heard);
+    if (mode === 'amount') return amountHeard(heard);
+    if (mode === 'near') {
+      const near = nearbyIntent(heard, { rideTo: hm.s.ride?.to });
+      if (near) return askNearby(near);
+      $('hm-heard').textContent = wT(17); talk(wT(17), pf.lang); return;
+    }
+    return routeHeard(heard);
+  } catch (err) {
+    if (err?.code === 'aborted' || my !== orbSeq) return;
+    if (quiet && err?.code === 'no-speech') { $('hm-heard').textContent = ''; return; }
+    const m = { permission: 2, 'no-mic': 2, offline: 3, 'no-speech': 4, unsupported: 5 }[err?.code];
+    $('hm-heard').textContent = pfMsg(m ?? 0);
+  } finally {
+    if (my === orbSeq) {
+      $('hm-orb').classList.remove('listening'); $('hm-state').textContent = '';
+      $('hm-route-mic')?.classList.remove('listening');
+      hm.busy = false;
+      if (hm.mode === 'menu') hm.mode = null;
+    }
+  }
+}
+
+// Menu answer -> option; anything else keeps the old voice logging (amounts, "help", "aaj kitna")
+async function routeHeard(heard) {
+  const hasNumber = /\d/.test(heard);
+  const intent = parseIntent(heard);
+  if (intent === 'sos') { startSosCountdown(); return; }
+  const near = nearbyIntent(heard, { rideTo: hm.s.ride?.to });
+  if (near && !(hasNumber && near.type === 'place')) return askNearby(near);
+  if (!hasNumber) {
+    if (OPT_WORDS.del.test(heard)) return openDeliveries();
+    if (OPT_WORDS.ride.test(heard)) return askDestination();
+    if (OPT_WORDS.earn.test(heard) || intent === 'summary') return openEarnings();
+  }
+  const entry = parseEntry(heard);
+  if (entry) { await saveEntry(entry, heard); return; }
+  const num = heard.replace(/[,\s](?=\d{3}\b)/g, '').match(/\d+(\.\d+)?/);
+  if (num) { askWhich(+num[0]); return; }
+  $('hm-heard').textContent = wT(17);
+  talk(wT(17), pf.lang);
+}
+
+document.querySelectorAll('#hm-opts .hm-opt').forEach((b) => b.addEventListener('click', () => {
+  const o = b.dataset.opt;
+  if (o === 'ride') askDestination();
+  if (o === 'earn') openEarnings();
+  if (o === 'del') openDeliveries();
+  if (o === 'near') openNearbyMenu();
+}));
+
+// ---------- 1. Start a ride ----------
+async function askDestination() {
+  if (hm.s.ride?.to) { showRide(hm.s.ride.to, true); return; }
+  closePanel();
+  const card = $('hm-route-card');
+  if (card.parentElement !== $('hm-hero')) $('hm-hero').insertBefore(card, $('hm-panel'));
+  card.hidden = false;
+  $('hm-route-res').hidden = true;
+  $('hm-route-sub').textContent = hT(32);
+  await talk(hT(31), pf.lang);
+  orbListen('dest');
+}
+async function startRide(raw) {
+  const place = extractPlace(String(raw || ''));
+  if (!place) return;
+  await showRouteWeather(place);
+  hm.s.ride = { to: place, startedAt: new Date().toISOString() };
+  try { await saveSettings({ ride: hm.s.ride }); } catch { /* storage unavailable */ }
+  showRide(place, false);
+  startRideMode(place);
+}
+function showRide(place, speakIt) {
+  panel((p) => {
+    p.append(el('h3', 'hm-ph', wT(5, { d: place })));
+    const row = el('div', 'hm-prow');
+    const go = el('a', 'hm-pbtn blue', wT(6)); go.href = mapsUrl(place); go.target = '_blank'; go.rel = 'noopener';
+    row.append(go, btn('hm-pbtn green', wT(7), () => finishJob('ride')));
+    p.append(row);
+    p.append(btn('hm-pbtn dark', `🎙 ${rideTitle(pf.lang)}`, () => startRideMode(place)));
+  });
+  if (speakIt) talk(wT(5, { d: place }), pf.lang);
+}
+
+// After a ride or delivery: "How much did you earn?" -> saved as a trip
+async function finishJob(kind, deliveryId) {
+  hm.job = { kind, deliveryId };
+  if (kind === 'ride') { hm.s.ride = null; $('hm-route-card').hidden = true; try { await saveSettings({ ride: null }); } catch { /* ignore */ } }
+  panel((p) => {
+    p.append(el('h3', 'hm-ph', wT(8)));
+    const row = el('div', 'hm-addrow');
+    const inp = el('input'); inp.type = 'text'; inp.inputMode = 'numeric'; inp.placeholder = '₹'; inp.id = 'hm-job-amt';
+    row.append(inp, btn('hm-plus', wT(14), () => amountHeard(inp.value)));
+    p.append(row);
+  });
+  await talk(wT(8), pf.lang);
+  orbListen('amount');
+}
+async function amountHeard(text) {
+  const num = toAsciiDigits(String(text)).replace(/[,\s](?=\d{3}\b)/g, '').match(/\d+(\.\d+)?/);
+  if (!num) { $('hm-heard').textContent = hT(10); talk(hT(10), pf.lang); return; }
+  const job = hm.job || { kind: 'ride' };
+  if (job.kind === 'delivery' && job.deliveryId) await removeDelivery(job.deliveryId);
+  hm.job = null;
+  closePanel();
+  await saveEntry({ type: 'earning', amount: +num[0], platform: null, category: job.kind === 'delivery' ? 'order' : 'ride' }, $('hm-heard').textContent);
+}
+
+// ---------- 2. Check earnings ----------
+async function openEarnings() {
+  await refreshToday();
+  const t = hm.today || { earnings: 0, expenses: 0, net: 0, trips: 0 };
+  const week = (await entriesSince(7)).filter((e) => e.type === 'earning').reduce((a, e) => a + e.amount, 0);
+  panel((p) => {
+    p.append(el('h3', 'hm-ph', wT(2)));
+    const big = el('div', 'hm-pnet'); big.append(el('b', t.net < 0 ? 'neg' : '', inr(t.net)), el('span', '', hT(4))); p.append(big);
+    const grid = el('div', 'hm-split');
+    [[hT(2), inr(t.earnings)], [hT(3), inr(t.expenses)], [hT(5), String(t.trips)]].forEach(([k, v]) => { const d = el('div'); d.append(el('span', '', k), el('b', '', v)); grid.append(d); });
+    p.append(grid);
+    p.append(el('p', 'hm-pweek', `${wT(16)}: ${inr(week)}`));
+  });
+  talk(hT(25, { e: sayAmt(t.earnings), s: sayAmt(t.expenses), n: sayAmt(t.net) }), pf.lang);
+}
+
+// ---------- 3. Pending deliveries (added by the rider; Swiggy/Zomato don't share orders) ----------
+const getDeliveries = () => (Array.isArray(hm.s.deliveries) ? hm.s.deliveries : []);
+async function setDeliveries(list) { hm.s.deliveries = list; try { await saveSettings({ deliveries: list }); } catch { /* ignore */ } }
+async function removeDelivery(id) { await setDeliveries(getDeliveries().filter((d) => d.id !== id)); }
+function openDeliveries(speakIt = true) {
+  const list = getDeliveries();
+  panel((p) => {
+    p.append(el('h3', 'hm-ph', wT(3)));
+    if (!list.length) p.append(el('p', 'hm-pq', wT(9)));
+    const ul = el('ul', 'hm-dlist');
+    list.forEach((d, i) => {
+      const li = el('li');
+      li.append(el('span', 'hm-dn', String(i + 1)), el('span', 'hm-dt', d.place));
+      const go = el('a', 'hm-dbtn blue', wT(6)); go.href = mapsUrl(d.place); go.target = '_blank'; go.rel = 'noopener';
+      const acts = el('div', 'hm-dacts');
+      acts.append(go, btn('hm-dbtn green', wT(14), () => finishJob('delivery', d.id)));
+      li.append(acts);
+      ul.append(li);
+    });
+    p.append(ul);
+    p.append(btn('hm-pbtn dark', `+ ${wT(11)}`, askDelivery));
+  });
+  if (speakIt) talk(list.length ? wT(10, { n: list.length, d: list[0].place }) : wT(9), pf.lang);
+}
+async function askDelivery() {
+  panel((p) => { p.append(el('h3', 'hm-ph', wT(11)), el('p', 'hm-pq', wT(12))); });
+  await talk(wT(12), pf.lang);
+  orbListen('drop');
+}
+async function addDelivery(place) {
+  if (!place) return;
+  await setDeliveries([...getDeliveries(), { id: Date.now().toString(36), place, ts: new Date().toISOString() }]);
+  openDeliveries(false);
+  talk(wT(13, { d: place }), pf.lang);
+}
+
+// =================== Nearby help (voice answers, see nearby.js) ===================
+function askNearby(intent) {
+  return answerNearby(intent, { lang: pf.lang, talk, panel, el });
+}
+async function openNearbyMenu() {
+  panel((p) => {
+    p.append(el('h3', 'hm-ph', nT(pf.lang, 0)), el('p', 'hm-pq', nT(pf.lang, 1)));
+    const chips = el('div', 'nb-chips');
+    KINDS.forEach((k) => chips.append(btn('nb-chip', kindName(pf.lang, k), () => askNearby({ type: 'place', kind: k }))));
+    p.append(chips);
+  });
+  await talk(nT(pf.lang, 1), pf.lang);
+  if (!$('hm-panel').hidden) orbListen('near');
+}
+
+// =================== Ride mode (always listening during a ride, see ridemode.js) ===================
+function startRideMode(place) {
+  openRideMode({
+    lang: pf.lang, place, talk, el, btn, appRoot: $('app'),
+    onEnd: () => finishJob('ride'),
+    onSos: () => startSosCountdown(),
+    onCancelSos: () => $('sos-cancel').click(),
+    sosActive: () => !$('sos-over').hidden,
+    emergencyOpen: () => !$('call-over').hidden,
+    onSummaryWords: (t) => !/\d/.test(t) && (OPT_WORDS.earn.test(t) || parseIntent(t) === 'summary'),
+    onSummary: async () => {
+      await refreshToday();
+      const t = hm.today || { earnings: 0, expenses: 0, net: 0 };
+      talk(hT(25, { e: sayAmt(t.earnings), s: sayAmt(t.expenses), n: sayAmt(t.net) }), pf.lang);
+    },
+    onEntryText: async (t) => {
+      const entry = parseEntry(toAsciiDigits(t));
+      if (!entry) return false;
+      await saveEntry(entry, t);
+      return true;
+    },
+  });
+}
+
+// =================== Real weather on her route card (Open-Meteo, free, no key) ===================
+// Her phrase packs are kept; the condition and temperature now come from a real forecast.
+async function realWeather(place) {
+  let here = null;
+  try { here = await getPosition(); } catch { /* search without GPS */ }
+  const to = await geocode(place, here);
+  if (!to) return null;
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 7000);
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${to.lat.toFixed(4)}&longitude=${to.lon.toFixed(4)}&current=temperature_2m,weather_code,is_day&timezone=auto`, { signal: ctl.signal });
+    const j = await r.json();
+    const c = j.current || {};
+    if (c.temperature_2m == null) return null;
+    return { temp: Math.round(c.temperature_2m), code: c.weather_code, day: c.is_day !== 0 };
+  } finally { clearTimeout(t); }
+}
+function weatherWords(w, lang) {
+  const pack = ROUTE_CONDITIONS[lang] || ROUTE_CONDITIONS['en-IN'];
+  const c = w.code;
+  if ([51, 53, 61, 80].includes(c)) return pack.monsoon[0];                       // light rain / drizzle
+  if ((c >= 55 && c <= 67) || c === 81 || c === 82 || c >= 95) return pack.monsoon[2]; // rain / storm
+  if (c === 3 || c === 45 || c === 48) return pack.monsoon[1];                     // overcast / fog
+  if (c === 1 || c === 2) return w.day ? pack.day[1] : pack.night[1];              // partly cloudy
+  return w.day ? pack.day[0] : pack.night[0];                                     // clear
+}
+async function showRouteWeather(place) {
+  const res = $('hm-route-res');
+  $('hm-route-name').textContent = place;
+  $('hm-route-desc').textContent = '';
+  $('hm-route-ico').textContent = '📍';
+  res.hidden = false;
+  let w = null;
+  try { w = await realWeather(place); } catch { w = null; }
+  if (!w) { await talk(wT(5, { d: place }), pf.lang); return; } // no data: never make weather up
+  const item = weatherWords(w, pf.lang);
+  const pack = ROUTE_CONDITIONS[pf.lang] || ROUTE_CONDITIONS['en-IN'];
+  $('hm-route-ico').textContent = item.ico;
+  $('hm-route-name').textContent = `${place} · ${w.temp}°C (${item.desc})`;
+  $('hm-route-desc').textContent = `${item.tip}.`;
+  await talk(pack.review(place, w.temp, item.desc, item.tip), pf.lang);
+}
+
+// "Not okay" in 10 languages: always means help, never cancel
+const NOT_OK = /not (ok|okay|fine|well)|i'?m not|nahi theek|theek nahi|thik nahi|ठीक नहीं|ठीक नही|ठीक नाही|ঠিক নেই|ভালো নেই|சரியில்லை|நலமில்லை|బాగాలేదు|బాగా లేను|ಸರಿಯಿಲ್ಲ|ಚೆನ್ನಾಗಿಲ್ಲ|സുഖമില്ല|കുഴപ്പമുണ്ട്|ശരിയല്ല|ઠીક નથી|ਠੀਕ ਨਹੀਂ/i;
+// Emergency screen texts: [0 title, 1 locating, 2 location found, 3 no location, 4 SMS sent, 5 SMS not sent,
+//  6 send SMS, 7 call {n}, 8 call 112, 9 close, 10 no contact, 11 spoken: tap call {n} or send SMS]
+const SOS2 = {
+  'en-IN': ['Emergency', 'Getting your location…', 'Location found', 'Location not found', 'SMS sent to your family ✓', 'SMS not sent automatically. Tap Send SMS', 'Send SMS', 'Call {n}', 'Call 112', 'Close', 'No emergency contact saved. Call 112 or add a contact', 'Tap Call to phone {n}, or send the SMS', 'Send on WhatsApp'],
+  'hi-IN': ['आपातकाल', 'आपकी लोकेशन ढूँढ रहे हैं…', 'लोकेशन मिल गई', 'लोकेशन नहीं मिली', 'परिवार को SMS भेज दिया गया ✓', 'SMS अपने आप नहीं गया। SMS भेजें दबाएँ', 'SMS भेजें', '{n} को कॉल करें', '112 पर कॉल करें', 'बंद करें', 'कोई इमरजेंसी कॉन्टैक्ट नहीं है। 112 पर कॉल करें या कॉन्टैक्ट जोड़ें', '{n} को फ़ोन करने के लिए कॉल दबाएँ, या SMS भेजें', 'WhatsApp पर भेजें'],
+  'mr-IN': ['आणीबाणी', 'तुमचे लोकेशन शोधत आहे…', 'लोकेशन सापडले', 'लोकेशन सापडले नाही', 'कुटुंबाला SMS पाठवला ✓', 'SMS आपोआप गेला नाही. SMS पाठवा दाबा', 'SMS पाठवा', '{n} ला कॉल करा', '112 ला कॉल करा', 'बंद करा', 'आपत्कालीन संपर्क नाही. 112 ला कॉल करा किंवा संपर्क जोडा', '{n} ला फोन करण्यासाठी कॉल दाबा, किंवा SMS पाठवा', 'WhatsApp वर पाठवा'],
+  'bn-IN': ['জরুরি অবস্থা', 'আপনার লোকেশন খোঁজা হচ্ছে…', 'লোকেশন পাওয়া গেছে', 'লোকেশন পাওয়া যায়নি', 'পরিবারকে SMS পাঠানো হয়েছে ✓', 'SMS নিজে থেকে যায়নি। SMS পাঠান টিপুন', 'SMS পাঠান', '{n}-কে কল করুন', '112-এ কল করুন', 'বন্ধ করুন', 'কোনো জরুরি যোগাযোগ নেই। 112-এ কল করুন বা যোগাযোগ যোগ করুন', '{n}-কে ফোন করতে কল টিপুন, অথবা SMS পাঠান', 'WhatsApp-এ পাঠান'],
+  'ta-IN': ['அவசரநிலை', 'உங்கள் இருப்பிடத்தைக் கண்டறிகிறோம்…', 'இருப்பிடம் கிடைத்தது', 'இருப்பிடம் கிடைக்கவில்லை', 'குடும்பத்திற்கு SMS அனுப்பப்பட்டது ✓', 'SMS தானாக அனுப்பப்படவில்லை. SMS அனுப்பு அழுத்துங்கள்', 'SMS அனுப்பு', '{n}-ஐ அழை', '112-ஐ அழை', 'மூடு', 'அவசர தொடர்பு இல்லை. 112-ஐ அழையுங்கள் அல்லது தொடர்பைச் சேர்க்கவும்', '{n}-ஐ அழைக்க அழை அழுத்துங்கள், அல்லது SMS அனுப்புங்கள்', 'WhatsApp-இல் அனுப்பு'],
+  'te-IN': ['అత్యవసరం', 'మీ లొకేషన్ కనుగొంటున్నాం…', 'లొకేషన్ దొరికింది', 'లొకేషన్ దొరకలేదు', 'కుటుంబానికి SMS పంపబడింది ✓', 'SMS ఆటోమేటిక్‌గా వెళ్లలేదు. SMS పంపండి నొక్కండి', 'SMS పంపండి', '{n} కి కాల్ చేయండి', '112 కి కాల్ చేయండి', 'మూసివేయండి', 'అత్యవసర కాంటాక్ట్ లేదు. 112 కి కాల్ చేయండి లేదా కాంటాక్ట్ జోడించండి', '{n} కి ఫోన్ చేయడానికి కాల్ నొక్కండి, లేదా SMS పంపండి', 'WhatsAppలో పంపండి'],
+  'kn-IN': ['ತುರ್ತು', 'ನಿಮ್ಮ ಸ್ಥಳ ಹುಡುಕುತ್ತಿದ್ದೇವೆ…', 'ಸ್ಥಳ ಸಿಕ್ಕಿತು', 'ಸ್ಥಳ ಸಿಗಲಿಲ್ಲ', 'ಕುಟುಂಬಕ್ಕೆ SMS ಕಳುಹಿಸಲಾಗಿದೆ ✓', 'SMS ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಹೋಗಲಿಲ್ಲ. SMS ಕಳುಹಿಸಿ ಒತ್ತಿ', 'SMS ಕಳುಹಿಸಿ', '{n} ಗೆ ಕರೆ ಮಾಡಿ', '112 ಗೆ ಕರೆ ಮಾಡಿ', 'ಮುಚ್ಚಿ', 'ತುರ್ತು ಸಂಪರ್ಕವಿಲ್ಲ. 112 ಗೆ ಕರೆ ಮಾಡಿ ಅಥವಾ ಸಂಪರ್ಕ ಸೇರಿಸಿ', '{n} ಗೆ ಫೋನ್ ಮಾಡಲು ಕರೆ ಒತ್ತಿ, ಅಥವಾ SMS ಕಳುಹಿಸಿ', 'WhatsApp ನಲ್ಲಿ ಕಳುಹಿಸಿ'],
+  'ml-IN': ['അടിയന്തരം', 'നിങ്ങളുടെ ലൊക്കേഷൻ കണ്ടെത്തുന്നു…', 'ലൊക്കേഷൻ കിട്ടി', 'ലൊക്കേഷൻ കിട്ടിയില്ല', 'കുടുംബത്തിന് SMS അയച്ചു ✓', 'SMS തനിയെ പോയില്ല. SMS അയയ്ക്കുക അമർത്തൂ', 'SMS അയയ്ക്കുക', '{n}-നെ വിളിക്കുക', '112-ൽ വിളിക്കുക', 'അടയ്ക്കുക', 'അടിയന്തര കോൺടാക്റ്റ് ഇല്ല. 112-ൽ വിളിക്കൂ അല്ലെങ്കിൽ കോൺടാക്റ്റ് ചേർക്കൂ', '{n}-നെ ഫോൺ ചെയ്യാൻ വിളിക്കുക അമർത്തൂ, അല്ലെങ്കിൽ SMS അയയ്ക്കൂ', 'WhatsApp-ൽ അയയ്ക്കുക'],
+  'gu-IN': ['કટોકટી', 'તમારું લોકેશન શોધી રહ્યા છીએ…', 'લોકેશન મળ્યું', 'લોકેશન મળ્યું નહીં', 'પરિવારને SMS મોકલાયો ✓', 'SMS આપમેળે ગયો નહીં. SMS મોકલો દબાવો', 'SMS મોકલો', '{n} ને કૉલ કરો', '112 પર કૉલ કરો', 'બંધ કરો', 'કોઈ ઇમરજન્સી સંપર્ક નથી. 112 પર કૉલ કરો અથવા સંપર્ક ઉમેરો', '{n} ને ફોન કરવા કૉલ દબાવો, અથવા SMS મોકલો', 'WhatsApp પર મોકલો'],
+  'pa-IN': ['ਐਮਰਜੈਂਸੀ', 'ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਲੱਭ ਰਹੇ ਹਾਂ…', 'ਲੋਕੇਸ਼ਨ ਮਿਲ ਗਈ', 'ਲੋਕੇਸ਼ਨ ਨਹੀਂ ਮਿਲੀ', 'ਪਰਿਵਾਰ ਨੂੰ SMS ਭੇਜ ਦਿੱਤਾ ✓', 'SMS ਆਪਣੇ ਆਪ ਨਹੀਂ ਗਿਆ। SMS ਭੇਜੋ ਦਬਾਓ', 'SMS ਭੇਜੋ', '{n} ਨੂੰ ਕਾਲ ਕਰੋ', '112 ਤੇ ਕਾਲ ਕਰੋ', 'ਬੰਦ ਕਰੋ', 'ਕੋਈ ਐਮਰਜੈਂਸੀ ਸੰਪਰਕ ਨਹੀਂ। 112 ਤੇ ਕਾਲ ਕਰੋ ਜਾਂ ਸੰਪਰਕ ਜੋੜੋ', '{n} ਨੂੰ ਫ਼ੋਨ ਕਰਨ ਲਈ ਕਾਲ ਦਬਾਓ, ਜਾਂ SMS ਭੇਜੋ', 'WhatsApp ਤੇ ਭੇਜੋ'],
+};
