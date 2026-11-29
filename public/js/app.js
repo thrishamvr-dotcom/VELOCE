@@ -133,13 +133,20 @@ const liveRecs = new Set();
   Tracked.__veloceWrapped = true;
   window[k] = Tracked;
 });
-function micOffForSpeech() { liveRecs.forEach((r) => { try { r.abort(); } catch { /* ignore */ } }); liveRecs.clear(); }
+function interruptSpeech() {
+  try { window.speechSynthesis?.cancel(); } catch {}
+  try { if (voiceAudio) { voiceAudio.pause(); voiceAudio.currentTime = 0; } } catch {}
+  stopSpeaking();
+  speakingNow = 0;
+  speakingEvent();
+}
+function micOffForSpeech() { /* Keep mic listening to enable instant voice interruption (barge-in) */ }
 let speakingNow = 0;
 const speakingEvent = () => window.dispatchEvent(new CustomEvent('veloce-speaking', { detail: speakingNow > 0 }));
 async function talk(text, lang) {
   const clean = speakable(text);
   if (!clean) return;
-  speakingNow += 1; speakingEvent(); micOffForSpeech();
+  speakingNow += 1; speakingEvent();
   try {
     // Phone voice first (free); Sarvam voice only when this phone has no voice for the language (saves credits)
     if (await deviceSpeak(clean, lang)) { voiceInfo.engine = 'phone voice'; return; }
@@ -405,7 +412,7 @@ async function voiceDigits(button, want) {
   }
 }
 
-$('phone-mic').addEventListener('click', async () => {
+$('phone-mic')?.addEventListener('click', async () => {
   const num = await voiceDigits($('phone-mic'), 12);
   if (!num) return;
   const ten = num.length > 10 ? num.slice(-10) : num; // drop a spoken 91 / 0 prefix
@@ -414,7 +421,7 @@ $('phone-mic').addEventListener('click', async () => {
   if (/^[6-9]\d{9}$/.test(ten)) $('phone-form').requestSubmit();
 });
 
-$('otp-mic').addEventListener('click', async () => {
+$('otp-mic')?.addEventListener('click', async () => {
   const c = await voiceDigits($('otp-mic'), 6);
   if (!c) return;
   boxes.forEach((b, i) => (b.value = c[i] || ''));
@@ -432,7 +439,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=26').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=27').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -499,44 +506,44 @@ function startProfile(settings = {}) {
   pf.age = settings.age ? String(settings.age) : '';
   pf.step = 0;
   show('profile');
-  renderStep(true);
+  renderStep(false);
 }
 
-function renderStep(askAloud) {
+function renderStep(askAloud = false) {
   const key = STEPS[pf.step];
   document.querySelectorAll('.pf-steps .st').forEach((el, i) => el.classList.toggle('on', i <= pf.step));
   $('pf-count').textContent = `${pf.step + 1} / ${STEPS.length}`;
-  const [q, hint] = qText(key);
+  const [q] = qText(key);
   $('pf-q').textContent = q;
-  $('pf-hint').textContent = hint;
+  $('pf-hint').textContent = key === 'lang' ? 'Choose your language below' : (key === 'name' ? 'Type your name below' : 'Type your age below');
   $('pf-err').textContent = '';
   $('pf-langs').hidden = key !== 'lang';
   $('pf-answer').hidden = key === 'lang';
+  if ($('pf-mic')) $('pf-mic').hidden = true;
+  if ($('pf-status')) $('pf-status').hidden = true;
   $('pf-back').style.visibility = pf.step === 0 ? 'hidden' : 'visible';
   $('pf-next').textContent = pf.step === STEPS.length - 1 ? ui(2) : ui(0);
   $('pf-back').textContent = ui(1);
   $('pf-kicker').textContent = ui(9);
   document.querySelectorAll('.lang').forEach((b) => b.classList.toggle('on', b.dataset.lang === pf.lang));
   const input = $('pf-input');
-  input.placeholder = ui(5);
   if (key === 'name') {
     input.value = pf.name; input.type = 'text'; input.inputMode = 'text'; input.autocomplete = 'given-name';
-    input.placeholder = ui(5); $('pf-label').textContent = q;
+    input.placeholder = 'Your full name'; $('pf-label').textContent = q;
+    setTimeout(() => input.focus(), 150);
   }
   if (key === 'age') {
     input.value = pf.age; input.type = 'text'; input.inputMode = 'numeric'; input.autocomplete = 'off';
-    input.placeholder = '28'; $('pf-label').textContent = q;
+    input.placeholder = 'Age in years'; $('pf-label').textContent = q;
+    setTimeout(() => input.focus(), 150);
   }
-  setStatus(ui(3));
-  if (askAloud) ask(q);
 }
 
-function setStatus(t) { $('pf-status').textContent = t; }
+function setStatus(t) { if ($('pf-status')) $('pf-status').textContent = t; }
 
 // Speak the question, then listen once for the answer.
 async function ask(question) {
-  await talk(question, speakLang());
-  listenForAnswer();
+  // Voice disabled on profile setup per user request
 }
 // Speak in the chosen language (the language question itself is in English).
 const speakLang = () => pf.lang;
@@ -544,29 +551,10 @@ const speakLang = () => pf.lang;
 const listenLang = () => (STEPS[pf.step] === 'lang' ? 'hi-IN' : pf.lang);
 
 async function listenForAnswer() {
-  if (pf.busy) return;
-  pf.busy = true;
-  const orb = $('pf-mic');
-  orb.classList.add('listening');
-  setStatus(ui(4));
-  try {
-    const heard = await listen({ lang: listenLang() });
-    orb.classList.remove('listening');
-    handleAnswer(heard);
-  } catch (err) {
-    orb.classList.remove('listening');
-    if (err?.code !== 'aborted') {
-      setStatus(pfMsg(0));
-      const m = { permission: 2, 'no-mic': 2, offline: 3, 'no-speech': 4, unsupported: 5 }[err?.code];
-      $('pf-err').textContent = m ? pfMsg(m) : pfMsg(0);
-    }
-  } finally {
-    orb.classList.remove('listening');
-    pf.busy = false;
-  }
+  // Voice disabled on profile setup per user request
 }
 
-$('pf-mic').addEventListener('click', () => listenForAnswer());
+$('pf-mic')?.addEventListener('click', () => listenForAnswer());
 
 function handleAnswer(text) {
   const key = STEPS[pf.step];
@@ -574,22 +562,21 @@ function handleAnswer(text) {
   if (key === 'lang') {
     const hit = LANG_WORDS.find(([, re]) => re.test(text));
     if (!hit) { $('pf-err').textContent = pfMsg(1); return; }
-    setStatus(`“${LANGS[hit[0]]}”`); // show the language in its own script, not how the recogniser spelled it
-    chooseLang(hit[0], true);
+    chooseLang(hit[0], false);
     return;
   }
   if (key === 'name') {
     const name = cleanName(text);
     if (!name) { $('pf-err').textContent = qText('name')[1]; return; }
     fill(name);
-    confirmAndNext(`${name}, ${ui(7)}`);
+    confirmAndNext(name);
     return;
   }
   if (key === 'age') {
     const age = extractAge(text);
     if (!age) { $('pf-err').textContent = qText('age')[1]; return; }
     fill(String(age));
-    confirmAndNext(`${age} ${ui(8)}`);
+    confirmAndNext(String(age));
   }
 }
 
@@ -600,15 +587,13 @@ function fill(v) {
 }
 
 async function confirmAndNext(line) {
-  await talk(line, pf.lang);
   next();
 }
 
-function chooseLang(code, spoken) {
+function chooseLang(code, spoken = false) {
   pf.lang = code;
   document.querySelectorAll('.lang').forEach((b) => b.classList.toggle('on', b.dataset.lang === code));
-  if (spoken) { confirmAndNext(`${LANGS[code]}, ${(UI[code] || UI['en-IN'])[7]}`); return; }
-  if (STEPS[pf.step] === 'lang') renderStep(false);
+  next();
 }
 document.querySelectorAll('.lang').forEach((b) => b.addEventListener('click', () => { chooseLang(b.dataset.lang, false); }));
 
@@ -1401,10 +1386,159 @@ async function showRouteReview(route, lang = 'en-IN') {
   await startVoiceNavigation(clean, lang);
 }
 
+let homeVoiceActive = false;
+let homeRec = null;
+
+function startDashboardVoice() {
+  if (homeVoiceActive) return;
+  homeVoiceActive = true;
+  runHomeVoice();
+}
+
+function stopDashboardVoice() {
+  homeVoiceActive = false;
+  if (homeRec) {
+    try { homeRec.abort(); } catch {}
+    homeRec = null;
+  }
+  $('hm-orb')?.classList.remove('listening');
+}
+
+function runHomeVoice() {
+  if (!homeVoiceActive) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+  // If not on home screen or if Ride Mode / SOS is active, don't run dashboard mic
+  if (!$('home')?.classList.contains('active') || document.getElementById('ride-mode') || !$('sos-over').hidden || !$('call-over').hidden) {
+    return;
+  }
+
+  const rec = new SR();
+  rec.lang = pf.lang || 'en-IN';
+  rec.continuous = true;
+  rec.interimResults = true; // Instant detection for barge-in interruption!
+  rec.maxAlternatives = 1;
+
+  rec.onspeechstart = () => {
+    // BARGE-IN: If assistant is speaking when user speaks, interrupt immediately!
+    if (speakingNow > 0 || window.speechSynthesis?.speaking || (voiceAudio && !voiceAudio.paused)) {
+      interruptSpeech();
+    }
+  };
+
+  rec.onresult = (e) => {
+    if (speakingNow > 0 || window.speechSynthesis?.speaking || (voiceAudio && !voiceAudio.paused)) {
+      interruptSpeech();
+    }
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) {
+        const text = String(e.results[i][0].transcript || '').trim();
+        if (text) {
+          handleDashboardVoice(text);
+        }
+      }
+    }
+  };
+
+  rec.onend = () => {
+    homeRec = null;
+    if (homeVoiceActive && $('home')?.classList.contains('active') && !document.getElementById('ride-mode') && $('sos-over').hidden && $('call-over').hidden) {
+      setTimeout(runHomeVoice, 250);
+    }
+  };
+
+  rec.onerror = (e) => {
+    if (e.error === 'not-allowed') {
+      homeVoiceActive = false;
+    }
+  };
+
+  try {
+    homeRec = rec;
+    rec.start();
+    $('hm-orb')?.classList.add('listening');
+    if ($('hm-state')) $('hm-state').textContent = hT(7);
+  } catch {
+    homeRec = null;
+  }
+}
+
+async function handleDashboardVoice(text) {
+  if (!text) return;
+  const heard = toAsciiDigits(text).trim();
+  $('hm-heard').textContent = `“${heard}”`;
+
+  // 1. Emergency SOS Check
+  const SOS_WORDS = /\bsos\b|\bhelp\b|bachao|bachaao|emergency|accident|बचाओ|मदद करो|इमरजेंसी|एक्सीडेंट|വാചവാ|বাঁচাও|காப்பாற்று|விபத்து|కాపాడండి|కాపాడు|ప్రమాదం|ಕಾಪಾಡಿ|ಅಪಘಾತ|രക്ഷിക്കൂ|രക്ഷിക്കണേ|അപകടം|બચાવો|અકસ્માત|ਬਚਾਓ|ਹਾਦਸਾ/i;
+  if (SOS_WORDS.test(heard)) {
+    stopDashboardVoice();
+    startSosCountdown();
+    return;
+  }
+
+  // 2. Nearby requests (hospital, petrol pump, ATM, mechanic, toilet, police)
+  const near = nearbyIntent(heard, { rideTo: hm.s.ride?.to });
+  const hasNumber = /\d/.test(heard);
+  if (near && !(hasNumber && near.type === 'place')) {
+    await askNearby(near);
+    return;
+  }
+
+  // 3. Earnings / Day summary
+  const intent = parseIntent(heard);
+  if (!hasNumber && (OPT_WORDS.earn.test(heard) || intent === 'summary')) {
+    await refreshToday();
+    const t = hm.today || { earnings: 0, expenses: 0, net: 0 };
+    const msg = hT(25, { e: sayAmt(t.earnings), s: sayAmt(t.expenses), n: sayAmt(t.net) });
+    $('hm-heard').textContent = msg;
+    talk(msg, pf.lang);
+    return;
+  }
+
+  // 4. Deliveries
+  if (!hasNumber && OPT_WORDS.del.test(heard)) {
+    openDeliveries();
+    return;
+  }
+
+  // 5. Explicit "ready to drive" button request
+  if (!hasNumber && OPT_WORDS.ride.test(heard)) {
+    askDestination();
+    return;
+  }
+
+  // 6. Expense / Earning entries with numbers (e.g. "petrol 200", "chai 20", "earned 150")
+  const entry = parseEntry(heard);
+  if (entry) {
+    await saveEntry(entry, heard);
+    return;
+  }
+  const num = heard.replace(/[,\s](?=\d{3}\b)/g, '').match(/\d+(\.\d+)?/);
+  if (num) {
+    askWhich(+num[0]);
+    return;
+  }
+
+  // 7. Direct Destination Speech (e.g. "Thalassery", "go to Delhi", "Bangalore", "Kochi"):
+  const cleanPlace = extractPlace(heard);
+  if (cleanPlace && cleanPlace.length >= 3) {
+    stopDashboardVoice();
+    startRide(cleanPlace);
+    return;
+  }
+}
+
 function wireRouteVoice() {
   if (hmRouteWired) return;
   hmRouteWired = true;
-  $('hm-route-mic')?.addEventListener('click', () => orbListen('dest'));
+  $('hm-route-mic')?.addEventListener('click', () => {
+    startDashboardVoice();
+    orbListen('dest');
+  });
+  $('hm-orb')?.addEventListener('click', () => {
+    if (!homeVoiceActive) startDashboardVoice();
+    else orbListen('menu');
+  });
   $('hm-dest-go')?.addEventListener('click', () => {
     const val = $('hm-dest-input')?.value?.trim();
     if (val) startRide(val);
@@ -1437,6 +1571,7 @@ async function startHome() {
   refreshWeek();
 
   wireRouteVoice();
+  startDashboardVoice();
 }
 
 // ---------- 1. Revenue ----------
@@ -2383,13 +2518,15 @@ async function startDeliveryRide(d) {
       hm.s.ride = null;
       try { await saveSettings({ ride: null }); } catch { /* ignore */ }
       finishJob('delivery', d.id);
+      startDashboardVoice();
     },
   });
 }
 function startRideMode(place, { onEnd } = {}) {
+  stopDashboardVoice();
   openRideMode({
     lang: pf.lang, place, talk, el, btn, appRoot: $('app'),
-    onEnd: onEnd || (() => finishJob('ride')),
+    onEnd: onEnd || (() => { finishJob('ride'); startDashboardVoice(); }),
     onSos: () => startSosCountdown(),
     onCancelSos: () => $('sos-cancel').click(),
     sosActive: () => !$('sos-over').hidden,
