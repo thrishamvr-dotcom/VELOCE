@@ -136,17 +136,17 @@ const liveRecs = new Set();
 function interruptSpeech() {
   try { window.speechSynthesis?.cancel(); } catch {}
   try { if (voiceAudio) { voiceAudio.pause(); voiceAudio.currentTime = 0; } } catch {}
-  stopSpeaking();
   speakingNow = 0;
   speakingEvent();
 }
-function micOffForSpeech() { /* Keep mic listening to enable instant voice interruption (barge-in) */ }
+// Half-duplex: every mic stops while Veloce speaks (no self-hearing); tap the orb to interrupt instead
+function micOffForSpeech() { liveRecs.forEach((r) => { try { r.abort(); } catch { /* ignore */ } }); liveRecs.clear(); }
 let speakingNow = 0;
 const speakingEvent = () => window.dispatchEvent(new CustomEvent('veloce-speaking', { detail: speakingNow > 0 }));
 async function talk(text, lang) {
   const clean = speakable(text);
   if (!clean) return;
-  speakingNow += 1; speakingEvent();
+  speakingNow += 1; speakingEvent(); micOffForSpeech();
   try {
     // Phone voice first (free); Sarvam voice only when this phone has no voice for the language (saves credits)
     if (await deviceSpeak(clean, lang)) { voiceInfo.engine = 'phone voice'; return; }
@@ -439,7 +439,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=27').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=28').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -1389,6 +1389,7 @@ async function showRouteReview(route, lang = 'en-IN') {
 let homeVoiceActive = false;
 let homeRec = null;
 
+window.addEventListener('veloce-speaking', (e) => { if (!e.detail && homeVoiceActive) setTimeout(runHomeVoice, 400); });
 function startDashboardVoice() {
   if (homeVoiceActive) return;
   homeVoiceActive = true;
@@ -1412,24 +1413,17 @@ function runHomeVoice() {
   if (!$('home')?.classList.contains('active') || document.getElementById('ride-mode') || !$('sos-over').hidden || !$('call-over').hidden) {
     return;
   }
+  // Never while Veloce is speaking or while the orb itself is listening (one mic at a time)
+  if (homeRec || speakingNow > 0 || hm.busy) return;
 
   const rec = new SR();
   rec.lang = pf.lang || 'en-IN';
   rec.continuous = true;
-  rec.interimResults = true; // Instant detection for barge-in interruption!
+  rec.interimResults = false;
   rec.maxAlternatives = 1;
 
-  rec.onspeechstart = () => {
-    // BARGE-IN: If assistant is speaking when user speaks, interrupt immediately!
-    if (speakingNow > 0 || window.speechSynthesis?.speaking || (voiceAudio && !voiceAudio.paused)) {
-      interruptSpeech();
-    }
-  };
-
   rec.onresult = (e) => {
-    if (speakingNow > 0 || window.speechSynthesis?.speaking || (voiceAudio && !voiceAudio.paused)) {
-      interruptSpeech();
-    }
+    if (speakingNow > 0 || hm.busy) return; // never act on our own voice
     for (let i = e.resultIndex; i < e.results.length; i++) {
       if (e.results[i].isFinal) {
         const text = String(e.results[i][0].transcript || '').trim();
@@ -1443,7 +1437,7 @@ function runHomeVoice() {
   rec.onend = () => {
     homeRec = null;
     if (homeVoiceActive && $('home')?.classList.contains('active') && !document.getElementById('ride-mode') && $('sos-over').hidden && $('call-over').hidden) {
-      setTimeout(runHomeVoice, 250);
+      setTimeout(runHomeVoice, 400);
     }
   };
 
@@ -1464,68 +1458,11 @@ function runHomeVoice() {
 }
 
 async function handleDashboardVoice(text) {
-  if (!text) return;
+  if (!text || hm.busy) return;
   const heard = toAsciiDigits(text).trim();
   $('hm-heard').textContent = `“${heard}”`;
-
-  // 1. Emergency SOS Check
-  const SOS_WORDS = /\bsos\b|\bhelp\b|bachao|bachaao|emergency|accident|बचाओ|मदद करो|इमरजेंसी|एक्सीडेंट|വാചവാ|বাঁচাও|காப்பாற்று|விபத்து|కాపాడండి|కాపాడు|ప్రమాదం|ಕಾಪಾಡಿ|ಅಪಘಾತ|രക്ഷിക്കൂ|രക്ഷിക്കണേ|അപകടം|બચાવો|અકસ્માત|ਬਚਾਓ|ਹਾਦਸਾ/i;
-  if (SOS_WORDS.test(heard)) {
-    stopDashboardVoice();
-    startSosCountdown();
-    return;
-  }
-
-  // 2. Nearby requests (hospital, petrol pump, ATM, mechanic, toilet, police)
-  const near = nearbyIntent(heard, { rideTo: hm.s.ride?.to });
-  const hasNumber = /\d/.test(heard);
-  if (near && !(hasNumber && near.type === 'place')) {
-    await askNearby(near);
-    return;
-  }
-
-  // 3. Earnings / Day summary
-  const intent = parseIntent(heard);
-  if (!hasNumber && (OPT_WORDS.earn.test(heard) || intent === 'summary')) {
-    await refreshToday();
-    const t = hm.today || { earnings: 0, expenses: 0, net: 0 };
-    const msg = hT(25, { e: sayAmt(t.earnings), s: sayAmt(t.expenses), n: sayAmt(t.net) });
-    $('hm-heard').textContent = msg;
-    talk(msg, pf.lang);
-    return;
-  }
-
-  // 4. Deliveries
-  if (!hasNumber && OPT_WORDS.del.test(heard)) {
-    openDeliveries();
-    return;
-  }
-
-  // 5. Explicit "ready to drive" button request
-  if (!hasNumber && OPT_WORDS.ride.test(heard)) {
-    askDestination();
-    return;
-  }
-
-  // 6. Expense / Earning entries with numbers (e.g. "petrol 200", "chai 20", "earned 150")
-  const entry = parseEntry(heard);
-  if (entry) {
-    await saveEntry(entry, heard);
-    return;
-  }
-  const num = heard.replace(/[,\s](?=\d{3}\b)/g, '').match(/\d+(\.\d+)?/);
-  if (num) {
-    askWhich(+num[0]);
-    return;
-  }
-
-  // 7. Direct Destination Speech (e.g. "Thalassery", "go to Delhi", "Bangalore", "Kochi"):
-  const cleanPlace = extractPlace(heard);
-  if (cleanPlace && cleanPlace.length >= 3) {
-    stopDashboardVoice();
-    startRide(cleanPlace);
-    return;
-  }
+  // Same handling as the orb mic (SOS, nearby, Sarvam questions, deliveries, entries); noise is ignored quietly
+  return routeHeard(heard, { quiet: true });
 }
 
 function wireRouteVoice() {
@@ -1534,10 +1471,6 @@ function wireRouteVoice() {
   $('hm-route-mic')?.addEventListener('click', () => {
     startDashboardVoice();
     orbListen('dest');
-  });
-  $('hm-orb')?.addEventListener('click', () => {
-    if (!homeVoiceActive) startDashboardVoice();
-    else orbListen('menu');
   });
   $('hm-dest-go')?.addEventListener('click', () => {
     const val = $('hm-dest-input')?.value?.trim();
@@ -2233,7 +2166,12 @@ function renderHero() {
   }
 }
 // Tap the orb = the same voice logging as before (earnings, "aaj kitna", "help" for SOS)
-$('hm-orb').addEventListener('click', () => orbListen('menu'));
+// Tap the orb: stops Veloce if it is speaking, then listens
+$('hm-orb').addEventListener('click', () => {
+  if (speakingNow > 0) interruptSpeech();
+  if (!homeVoiceActive) startDashboardVoice();
+  orbListen('menu');
+});
 // Tap the greeting to edit language, name and age
 $('hm-hello').addEventListener('click', () => startProfile({ ...hm.s, fromHome: true }));
 // Mirror the mic state onto the orb
@@ -2295,6 +2233,7 @@ async function orbListen(mode = 'menu', { quiet = false } = {}) {
   if (hm.busy && mode === 'menu') return;
   const my = ++orbSeq;
   hm.busy = true; hm.mode = mode;
+  if (homeRec) { try { homeRec.abort(); } catch { /* ignore */ } homeRec = null; }
   $('hm-orb').classList.add('listening'); $('hm-state').textContent = hT(7);
   $('hm-route-mic')?.classList.toggle('listening', mode === 'dest');
   if (mode === 'dest' && $('hm-route-sub')) $('hm-route-sub').textContent = hT(33);
@@ -2324,12 +2263,13 @@ async function orbListen(mode = 'menu', { quiet = false } = {}) {
       $('hm-route-mic')?.classList.remove('listening');
       hm.busy = false;
       if (hm.mode === 'menu') hm.mode = null;
+      if (homeVoiceActive) setTimeout(runHomeVoice, 400);
     }
   }
 }
 
 // Menu answer -> option; anything else keeps the old voice logging (amounts, "help", "aaj kitna")
-async function routeHeard(heard) {
+async function routeHeard(heard, { quiet = false } = {}) {
   const hasNumber = /\d/.test(heard);
   const intent = parseIntent(heard);
   if (intent === 'sos') { startSosCountdown(); return; }
@@ -2354,6 +2294,7 @@ async function routeHeard(heard) {
   }
   const entry = parseEntry(heard);
   if (entry) { await saveEntry(entry, heard); return; }
+  if (quiet) return; // always-on listening: a bare number or noise is not a command
   const num = heard.replace(/[,\s](?=\d{3}\b)/g, '').match(/\d+(\.\d+)?/);
   if (num) { askWhich(+num[0]); return; }
   if (!asked && (await askSarvam(heard))) return;
@@ -2525,7 +2466,7 @@ async function startDeliveryRide(d) {
 function startRideMode(place, { onEnd } = {}) {
   stopDashboardVoice();
   openRideMode({
-    lang: pf.lang, place, talk, el, btn, appRoot: $('app'),
+    lang: pf.lang, place, talk, el, btn, appRoot: $('app'), interrupt: interruptSpeech,
     onEnd: onEnd || (() => { finishJob('ride'); startDashboardVoice(); }),
     onSos: () => startSosCountdown(),
     onCancelSos: () => $('sos-cancel').click(),

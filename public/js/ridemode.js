@@ -511,20 +511,20 @@ export function openRideMode(ctx) {
   ctx.appRoot.append(root);
 
   st = { ctx, root, orb, state, heard, card, info, pauseBtn, rec: null, active: true, paused: false, speaking: false, quickEnds: 0, startedAt: 0, wake: null, timer: null, dest: null, reassuranceTimer, watchId: null, advanceStep, repeatStep: () => { playNavChime(); setTimeout(() => ctx.talk(steps[stepIdx].spoken, lang), 350); } };
-  orb.addEventListener('click', () => (st.paused ? resume() : null));
+  orb.addEventListener('click', () => {
+    if (st.speaking) { ctx.interrupt?.(); return; } // tap to stop an answer
+    if (st.paused) resume();
+  });
 
   // The app tells us when it starts/stops speaking; mic remains active so rider can barge-in and interrupt
+  // Half-duplex: the mic is OFF while Veloce speaks (a phone mic hears its own speaker and would cut the
+  // answer off / treat it as a new question). It comes back right after. Tap the orb to interrupt an answer.
   st.onSpeak = (e) => {
     if (!st) return;
     st.speaking = !!e.detail;
-    if (st.speaking) {
-      setState('speaking');
-    } else if (st.paused) {
-      setState('paused');
-    } else {
-      setState('listening');
-      if (!st.rec) startRec();
-    }
+    if (st.speaking) { stopRec(); setState('speaking'); }
+    else if (st.paused) setState('paused');
+    else setTimeout(startRec, 350);
   };
   window.addEventListener('veloce-speaking', st.onSpeak);
   st.onVis = () => { if (document.visibilityState === 'visible' && st) { keepAwake(); startRec(); } };
@@ -653,30 +653,17 @@ async function keepAwake() {
 
 // ---------- the always-on listening loop ----------
 function startRec() {
-  if (!st || !st.active || st.paused || st.rec || !SR) return;
+  if (!st || !st.active || st.paused || st.speaking || st.rec || !SR) return;
   // During the "Are you okay?" check (and the emergency screen) that screen owns the mic
   if (st.ctx.sosActive() || st.ctx.emergencyOpen?.()) { setTimeout(startRec, 1000); return; }
   const rec = new SR();
   rec.lang = st.ctx.lang;
   rec.continuous = true;       // longest sessions Chrome allows -> fewer restarts (and fewer beeps)
-  rec.interimResults = true;   // instant detection for barge-in voice interruption
+  rec.interimResults = false;
   rec.maxAlternatives = 1;
 
-  rec.onspeechstart = () => {
-    // BARGE-IN: If assistant is speaking when rider speaks, immediately interrupt!
-    if (st && st.speaking) {
-      try { window.speechSynthesis?.cancel(); } catch {}
-      st.speaking = false;
-      setState('listening');
-    }
-  };
-
   rec.onresult = (e) => {
-    if (st && st.speaking) {
-      try { window.speechSynthesis?.cancel(); } catch {}
-      st.speaking = false;
-      setState('listening');
-    }
+    if (!st || st.speaking) return; // never act on our own voice
     for (let i = e.resultIndex; i < e.results.length; i += 1) {
       if (e.results[i].isFinal) handle(String(e.results[i][0].transcript || '').trim());
     }
