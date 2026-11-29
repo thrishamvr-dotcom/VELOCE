@@ -1,0 +1,351 @@
+// Veloce server database: one adapter, two engines.
+//   DATABASE_URL set   -> Postgres (Supabase) via `pg`, SSL on, small pool
+//   DATABASE_URL unset -> Node's built-in node:sqlite at DATA_DIR/veloce.db (default ./data)
+//
+// Both engines get the same tables and the same functions below. All times are ISO-8601 strings
+// made in JS, so both engines compare them the same way. `day` is the rider's local calendar day
+// ('YYYY-MM-DD') as the phone recorded it. Nothing here logs phone numbers, codes or tokens.
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ENTRY_COLS = ['user_id', 'cid', 'type', 'amount', 'platform', 'category', 'text', 'ts', 'day', 'deleted', 'updated_at', 'synced_at'];
+
+function schema(pg) {
+  const T = pg ? 'TIMESTAMPTZ' : 'TEXT'; // timestamps
+  const F = pg ? 'DOUBLE PRECISION' : 'REAL'; // money
+  return [
+    `CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      phone TEXT NOT NULL UNIQUE,
+      phone_masked TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      age INTEGER,
+      lang TEXT NOT NULL DEFAULT '',
+      vehicle_no TEXT NOT NULL DEFAULT '',
+      insurance_json TEXT NOT NULL DEFAULT '{}',
+      contacts_json TEXT NOT NULL DEFAULT '[]',
+      created_at ${T} NOT NULL,
+      last_seen_at ${T} NOT NULL,
+      updated_at ${T} NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at ${T} NOT NULL,
+      expires_at ${T} NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id)`,
+    `CREATE TABLE IF NOT EXISTS otps (
+      phone TEXT PRIMARY KEY,
+      code_hash TEXT NOT NULL,
+      expires_at ${T} NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_sent_at ${T} NOT NULL,
+      sends_hour INTEGER NOT NULL DEFAULT 0,
+      hour_start ${T} NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS entries (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      cid TEXT NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('earning', 'expense')),
+      amount ${F} NOT NULL CHECK (amount > 0),
+      platform TEXT,
+      category TEXT,
+      text TEXT NOT NULL DEFAULT '',
+      ts ${T} NOT NULL,
+      day TEXT NOT NULL,
+      deleted INTEGER NOT NULL DEFAULT 0,
+      updated_at ${T} NOT NULL,
+      synced_at ${T} NOT NULL,
+      PRIMARY KEY (user_id, cid)
+    )`,
+    `CREATE INDEX IF NOT EXISTS entries_user_day ON entries (user_id, day)`,
+    `CREATE INDEX IF NOT EXISTS entries_user_synced ON entries (user_id, synced_at)`,
+    `CREATE TABLE IF NOT EXISTS sos_events (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      lat ${F},
+      lng ${F},
+      ts ${T} NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS receipts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      from_day TEXT NOT NULL,
+      to_day TEXT NOT NULL,
+      earned ${F} NOT NULL,
+      spent ${F} NOT NULL,
+      trips INTEGER NOT NULL,
+      created_at ${T} NOT NULL
+    )`,
+  ];
+}
+
+// pg returns timestamps as Date and COUNT() as a string: make rows look the same as SQLite's.
+function normRow(row) {
+  if (!row) return row;
+  for (const k of Object.keys(row)) {
+    if (row[k] instanceof Date) row[k] = row[k].toISOString();
+  }
+  return row;
+}
+
+// '?' placeholders -> '$1, $2, ...' for Postgres. Our SQL never has '?' inside string literals.
+const toPg = (sql) => { let i = 0; return sql.replace(/\?/g, () => `$${++i}`); };
+
+async function openPostgres(url) {
+  const { default: pg } = await import('pg');
+  // We pass SSL settings ourselves: drop sslmode from the URL so pg doesn't override them.
+  let conn = url;
+  try {
+    const u = new URL(url);
+    u.searchParams.delete('sslmode');
+    conn = u.toString();
+  } catch { /* not a URL form: use as is */ }
+  const pool = new pg.Pool({
+    connectionString: conn,
+    // Supabase's pooler cert isn't in Node's default CA list. DB_SSL=off only for a local test Postgres.
+    ssl: process.env.DB_SSL === 'off' ? false : { rejectUnauthorized: false },
+    max: Number(process.env.DB_POOL_MAX) || 3,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+  });
+  pool.on('error', (err) => console.warn(`Postgres pool error: ${err.code || ''} ${err.message}`));
+  const runner = (client) => ({
+    all: async (sql, params = []) => (await client.query(toPg(sql), params)).rows.map(normRow),
+    run: async (sql, params = []) => ({ changes: (await client.query(toPg(sql), params)).rowCount }),
+  });
+  return {
+    kind: 'postgres',
+    ...runner(pool),
+    async tx(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const out = await fn(runner(client));
+        await client.query('COMMIT');
+        return out;
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+    close: () => pool.end(),
+  };
+}
+
+async function openSqlite(dir) {
+  const { DatabaseSync } = await import('node:sqlite');
+  fs.mkdirSync(dir, { recursive: true });
+  const db = new DatabaseSync(path.join(dir, 'veloce.db'));
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  const runner = {
+    all: async (sql, params = []) => db.prepare(sql).all(...params),
+    run: async (sql, params = []) => ({ changes: Number(db.prepare(sql).run(...params).changes) }),
+  };
+  let chain = Promise.resolve(); // one transaction at a time on the single connection
+  return {
+    kind: 'sqlite',
+    ...runner,
+    tx(fn) {
+      const next = chain.then(async () => {
+        db.exec('BEGIN');
+        try {
+          const out = await fn(runner);
+          db.exec('COMMIT');
+          return out;
+        } catch (err) {
+          db.exec('ROLLBACK');
+          throw err;
+        }
+      });
+      chain = next.catch(() => {});
+      return next;
+    },
+    close: async () => db.close(),
+  };
+}
+
+const num = (v) => (v == null ? 0 : Number(v));
+
+function entryOut(r) {
+  return {
+    cid: r.cid,
+    type: r.type,
+    amount: num(r.amount),
+    platform: r.platform ?? null,
+    category: r.category ?? null,
+    text: r.text ?? '',
+    ts: r.ts,
+    day: r.day,
+    deleted: num(r.deleted) === 1,
+    updatedAt: r.updated_at,
+  };
+}
+
+// Opens the database and creates any missing tables. Returns the adapter.
+export async function openDb({ url = process.env.DATABASE_URL, dataDir = process.env.DATA_DIR } = {}) {
+  const dbUrl = (url || '').trim();
+  const raw = dbUrl ? await openPostgres(dbUrl) : await openSqlite(path.resolve(dataDir || './data'));
+  const pg = raw.kind === 'postgres';
+  try {
+    for (const stmt of schema(pg)) await raw.run(stmt);
+  } catch (err) {
+    await raw.close().catch(() => {});
+    throw err;
+  }
+  const { all, run, tx } = raw;
+  const one = async (sql, params) => (await all(sql, params))[0];
+
+  return {
+    kind: raw.kind,
+    close: raw.close,
+    _all: all, // tests and admin only
+    _run: run,
+
+    // ----- OTP -----
+    getOtp: (phone) => one('SELECT * FROM otps WHERE phone = ?', [phone]),
+    async putOtp(o) {
+      await run(
+        `INSERT INTO otps (phone, code_hash, expires_at, attempts, last_sent_at, sends_hour, hour_start)
+         VALUES (?, ?, ?, 0, ?, ?, ?)
+         ON CONFLICT (phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at,
+           attempts = 0, last_sent_at = excluded.last_sent_at, sends_hour = excluded.sends_hour, hour_start = excluded.hour_start`,
+        [o.phone, o.codeHash, o.expiresAt, o.lastSentAt, o.sendsHour, o.hourStart],
+      );
+    },
+    bumpOtpAttempts: (phone) => run('UPDATE otps SET attempts = attempts + 1 WHERE phone = ?', [phone]),
+    // A used code can't be used again; keep the row so the send limits still apply.
+    burnOtp: (phone, now) => run('UPDATE otps SET code_hash = ?, expires_at = ? WHERE phone = ?', ['', now, phone]),
+
+    // ----- users -----
+    getUser: (id) => one('SELECT * FROM users WHERE id = ?', [id]),
+    getUserByPhone: (phone) => one('SELECT * FROM users WHERE phone = ?', [phone]),
+    async createUser(u) {
+      await run(
+        `INSERT INTO users (id, phone, phone_masked, created_at, last_seen_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (phone) DO NOTHING`,
+        [u.id, u.phone, u.phoneMasked, u.now, u.now, u.now],
+      );
+      return one('SELECT * FROM users WHERE phone = ?', [u.phone]);
+    },
+    touchUser: (id, now) => run('UPDATE users SET last_seen_at = ? WHERE id = ?', [now, id]),
+    async updateProfile(id, p, now) {
+      const map = { name: 'name', age: 'age', lang: 'lang', vehicleNo: 'vehicle_no', insurance: 'insurance_json', contacts: 'contacts_json' };
+      const sets = [];
+      const vals = [];
+      for (const [k, col] of Object.entries(map)) {
+        if (!(k in p)) continue;
+        sets.push(`${col} = ?`);
+        vals.push(k === 'insurance' || k === 'contacts' ? JSON.stringify(p[k]) : p[k]);
+      }
+      sets.push('updated_at = ?');
+      vals.push(now, id);
+      await run(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, vals);
+      return one('SELECT * FROM users WHERE id = ?', [id]);
+    },
+    deleteUser: (id) => tx(async (t) => {
+      for (const table of ['entries', 'sessions', 'sos_events', 'receipts']) {
+        await t.run(`DELETE FROM ${table} WHERE user_id = ?`, [id]);
+      }
+      const phone = (await t.all('SELECT phone FROM users WHERE id = ?', [id]))[0]?.phone;
+      if (phone) await t.run('DELETE FROM otps WHERE phone = ?', [phone]);
+      return (await t.run('DELETE FROM users WHERE id = ?', [id])).changes > 0;
+    }),
+
+    // ----- sessions -----
+    createSession: (s) => run('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
+      [s.tokenHash, s.userId, s.now, s.expiresAt]),
+    async getSessionUser(tokenHash, now) {
+      return one(
+        `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`,
+        [tokenHash, now],
+      );
+    },
+    deleteSession: (tokenHash) => run('DELETE FROM sessions WHERE token_hash = ?', [tokenHash]),
+    pruneExpired: async (now) => {
+      await run('DELETE FROM sessions WHERE expires_at <= ?', [now]);
+      await run('DELETE FROM otps WHERE hour_start <= ? AND expires_at <= ?', [new Date(Date.parse(now) - 3600e3).toISOString(), now]);
+    },
+
+    // ----- entries -----
+    // rows: validated entries {cid, type, amount, platform, category, text, ts, day, deleted, updatedAt}.
+    // Last write wins: an incoming row replaces the stored one only if its updatedAt is newer.
+    upsertEntries: (userId, rows, now) => tx(async (t) => {
+      let written = 0;
+      for (let i = 0; i < rows.length; i += 100) {
+        const chunk = rows.slice(i, i + 100);
+        const vals = [];
+        for (const e of chunk) {
+          vals.push(userId, e.cid, e.type, e.amount, e.platform, e.category, e.text, e.ts, e.day, e.deleted ? 1 : 0, e.updatedAt, now);
+        }
+        const tuple = `(${ENTRY_COLS.map(() => '?').join(', ')})`;
+        const res = await t.run(
+          `INSERT INTO entries (${ENTRY_COLS.join(', ')}) VALUES ${chunk.map(() => tuple).join(', ')}
+           ON CONFLICT (user_id, cid) DO UPDATE SET type = excluded.type, amount = excluded.amount,
+             platform = excluded.platform, category = excluded.category, text = excluded.text, ts = excluded.ts,
+             day = excluded.day, deleted = excluded.deleted, updated_at = excluded.updated_at, synced_at = excluded.synced_at
+           WHERE excluded.updated_at > entries.updated_at`,
+          vals,
+        );
+        written += res.changes;
+      }
+      return written;
+    }),
+    async changesSince(userId, since) {
+      const rows = since
+        ? await all('SELECT * FROM entries WHERE user_id = ? AND synced_at >= ? ORDER BY synced_at, cid', [userId, since])
+        : await all('SELECT * FROM entries WHERE user_id = ? ORDER BY synced_at, cid', [userId]);
+      return rows.map(entryOut);
+    },
+    async summary(userId, fromDay, toDay) {
+      const rows = await all(
+        `SELECT day,
+           SUM(CASE WHEN type = 'earning' THEN amount ELSE 0 END) AS earned,
+           SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) AS spent,
+           SUM(CASE WHEN type = 'earning' AND category IN ('order', 'ride') THEN 1 ELSE 0 END) AS trips
+         FROM entries WHERE user_id = ? AND deleted = 0 AND day >= ? AND day <= ?
+         GROUP BY day ORDER BY day`,
+        [userId, fromDay, toDay],
+      );
+      return rows.map((r) => ({ day: r.day, earned: num(r.earned), spent: num(r.spent), trips: num(r.trips) }));
+    },
+
+    // ----- SOS and receipts -----
+    addSos: (e) => run('INSERT INTO sos_events (id, user_id, lat, lng, ts) VALUES (?, ?, ?, ?, ?)', [e.id, e.userId, e.lat, e.lng, e.ts]),
+    addReceipt: (r) => run(
+      'INSERT INTO receipts (id, user_id, from_day, to_day, earned, spent, trips, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [r.id, r.userId, r.fromDay, r.toDay, r.earned, r.spent, r.trips, r.createdAt],
+    ),
+    async getReceipt(id) {
+      const r = await one(
+        `SELECT r.*, u.name, u.phone_masked FROM receipts r JOIN users u ON u.id = r.user_id WHERE r.id = ?`, [id]);
+      if (!r) return null;
+      return { ...r, earned: num(r.earned), spent: num(r.spent), trips: num(r.trips) };
+    },
+
+    // ----- admin -----
+    async adminStats(todayStartIso) {
+      const count = async (sql, params = []) => num((await one(sql, params))?.n);
+      return {
+        riders: await count('SELECT COUNT(*) AS n FROM users'),
+        signupsToday: await count('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?', [todayStartIso]),
+        entries: await count('SELECT COUNT(*) AS n FROM entries WHERE deleted = 0'),
+        sos: await count('SELECT COUNT(*) AS n FROM sos_events'),
+        receipts: await count('SELECT COUNT(*) AS n FROM receipts'),
+      };
+    },
+    async latestRiders(limit = 50) {
+      const rows = await all(
+        `SELECT u.name, u.phone_masked, u.lang, u.created_at, u.last_seen_at,
+           (SELECT COUNT(*) FROM entries e WHERE e.user_id = u.id AND e.deleted = 0) AS entry_count
+         FROM users u ORDER BY u.created_at DESC LIMIT ?`,
+        [limit],
+      );
+      return rows.map((r) => ({ ...r, entry_count: num(r.entry_count) }));
+    },
+  };
+}

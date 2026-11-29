@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as storage from '../public/js/storage.js';
 
-const { addEntry, getToday, getRange, getSettings, saveSettings } = storage;
+const { addEntry, getToday, getRange, getSettings, saveSettings, deleteEntry, getUnsynced, markSynced, applyServerChanges, clearAll } = storage;
 
 test('exports exactly the storage functions', () => {
-  assert.deepEqual(Object.keys(storage).sort(), ['addEntry', 'getRange', 'getSettings', 'getToday', 'saveSettings']);
+  assert.deepEqual(Object.keys(storage).sort(), ['addEntry', 'applyServerChanges', 'clearAll', 'deleteEntry', 'getRange', 'getSettings', 'getToday', 'getUnsynced', 'markSynced', 'saveSettings']);
 });
 
 test('getRange returns entries from the last N local days, sorted by time', async () => {
@@ -105,4 +105,69 @@ test('a parser result can be saved directly', async () => {
 test('saveSettings rejects non-objects', async () => {
   await assert.rejects(saveSettings(null), TypeError);
   await assert.rejects(saveSettings(['a']), TypeError);
+});
+
+test('new entries get a cid, updatedAt and synced:false', async () => {
+  const e = await addEntry({ type: 'earning', amount: 77, platform: 'Uber' });
+  assert.match(e.cid, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.ok(Date.parse(e.updatedAt));
+  assert.equal(e.synced, false);
+  assert.equal(e.deleted, false);
+  assert.ok((await getUnsynced()).some((u) => u.cid === e.cid));
+});
+
+test('markSynced, then edits after the send stay unsynced', async () => {
+  const a = await addEntry({ type: 'earning', amount: 31 });
+  const b = await addEntry({ type: 'earning', amount: 32 });
+  assert.equal(await markSynced([a.cid]), 1);
+  assert.equal(await markSynced([{ cid: b.cid, updatedAt: '1999-01-01T00:00:00.000Z' }]), 0, 'changed since that version: not marked');
+  const left = (await getUnsynced()).map((e) => e.cid);
+  assert.ok(!left.includes(a.cid));
+  assert.ok(left.includes(b.cid));
+  await assert.rejects(markSynced('nope'), TypeError);
+});
+
+test('deleteEntry is a soft delete that syncs', async () => {
+  const at = new Date(2031, 4, 5, 10).toISOString();
+  const e = await addEntry({ type: 'expense', amount: 40, category: 'food', ts: at });
+  await markSynced([e.cid]);
+  assert.equal(await deleteEntry(e.cid), true);
+  assert.equal(await deleteEntry(e.cid), false, 'already deleted');
+  assert.equal(await deleteEntry('no-such-cid'), false);
+  assert.equal((await getToday(new Date(at))).entries.length, 0, 'hidden from getToday');
+  assert.equal((await getRange(1, new Date(at))).length, 0, 'hidden from getRange');
+  const u = (await getUnsynced()).find((x) => x.cid === e.cid);
+  assert.equal(u.deleted, true, 'still there, waiting to sync the delete');
+});
+
+test('applyServerChanges: adds new, newer wins, older loses', async () => {
+  const day = '2032-02-02';
+  const ts = new Date(2032, 1, 2, 12).toISOString();
+  const mine = await addEntry({ type: 'earning', amount: 10, ts });
+  const n = await applyServerChanges([
+    { cid: 'server-only-1', type: 'earning', amount: 250, platform: 'Ola', category: 'ride', text: '', ts, day, deleted: false, updatedAt: '2032-02-02T12:00:00.000Z' },
+    { ...mine, amount: 11, updatedAt: '2000-01-01T00:00:00.000Z' }, // older than ours: ignored
+    { cid: 'bad', type: 'gift', amount: 1, ts, day }, // invalid: ignored
+  ]);
+  assert.equal(n, 1);
+  let list = await getRange(1, new Date(ts));
+  assert.deepEqual(list.map((e) => e.amount).sort((x, y) => x - y), [10, 250]);
+  assert.equal(list.find((e) => e.cid === 'server-only-1').synced, true);
+
+  await applyServerChanges([{ ...mine, amount: 12, updatedAt: '2099-01-01T00:00:00.000Z' }]);
+  list = await getRange(1, new Date(ts));
+  assert.equal(list.find((e) => e.cid === mine.cid).amount, 12, 'newer server copy replaced ours');
+  assert.equal(list.find((e) => e.cid === mine.cid).id, mine.id, 'same local record');
+
+  await applyServerChanges([{ ...mine, amount: 12, deleted: true, updatedAt: '2099-06-01T00:00:00.000Z' }]);
+  assert.equal((await getRange(1, new Date(ts))).some((e) => e.cid === mine.cid), false, 'server delete applied');
+});
+
+test('clearAll wipes entries and settings', async () => {
+  await addEntry({ type: 'earning', amount: 5 });
+  await saveSettings({ name: 'Temp' });
+  await clearAll();
+  assert.deepEqual(await getSettings(), {});
+  assert.equal((await getUnsynced()).length, 0);
+  assert.equal((await getToday()).entries.length, 0);
 });

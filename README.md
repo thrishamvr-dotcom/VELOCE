@@ -1,0 +1,85 @@
+# Veloce
+
+Voice-first PWA for Indian gig delivery and bike-taxi riders. It works offline: the phone's IndexedDB is
+the source of truth, and the server keeps a synced copy so a rider's data survives a lost or new phone.
+
+## Run locally
+
+```sh
+npm install
+npm start            # http://localhost:3000
+npm test             # node --test, against a throwaway SQLite database
+```
+
+Or with Docker, no `.env` and no keys needed:
+
+```sh
+docker compose up --build
+curl http://localhost:3000/api/health   # {"ok":true,"db":"sqlite"}
+```
+
+Copy `.env.example` to `.env` to turn things on. Every value is optional:
+
+| Variable | Set | Not set |
+| --- | --- | --- |
+| `SARVAM_API_KEY` | Sarvam speech | browser voice |
+| `SMS_API_KEY` | Fast2SMS OTP and SOS texts | demo OTP (code shown on screen), SOS logged but not texted |
+| `DATABASE_URL` | Postgres (Supabase) | SQLite at `DATA_DIR/veloce.db` |
+| `ADMIN_TOKEN` | `/admin` page | `/admin` returns 404 |
+| `DATA_DIR` | SQLite folder (default `./data`) | |
+| `OTP_SECRET` | key for OTP code hashes | random per process (restart drops pending codes) |
+
+The browser never talks to the database. Never commit `.env` or `data/`.
+
+## API
+
+All `/api` errors are JSON `{error}`. Data routes need `Authorization: Bearer <token>` (else 401).
+
+| Method | Path | Body / query | Returns |
+| --- | --- | --- | --- |
+| GET | `/api/health` | | `{ok, db}` |
+| GET | `/api/config` | | `{sarvam}` |
+| POST | `/api/tts` | `{text, lang}` | audio/wav |
+| POST | `/api/otp/send` | `{phone:"+91XXXXXXXXXX"}` | `{ok}` or `{ok, demo, code}` |
+| POST | `/api/otp/verify` | `{phone, code}` | `{ok, token, profile}` |
+| GET / PUT | `/api/profile` | `{name, age, lang, vehicleNo, insurance, contacts}` | `{ok, profile}` |
+| POST | `/api/entries/sync` | `{entries:[...], since?}` (max 500) | `{ok, serverTime, changes, accepted, rejected}` |
+| GET | `/api/summary?days=7` | 1 to 90 days | `{from, to, days:[...], total}` |
+| POST | `/api/receipt` | `{days}` | `{ok, id, url:"/r/<id>"}` |
+| GET | `/r/:id` | | public "Verified by Veloce" page |
+| POST | `/api/sos` | `{lat, lng}` | `{ok, sent}` or `{ok, sent:false, reason}` |
+| DELETE | `/api/session` | | sign out this token |
+| DELETE | `/api/account` | | delete the rider and all their data |
+| GET | `/admin` | `Bearer` or `?key=` = `ADMIN_TOKEN` | stats and latest 50 riders (masked phones) |
+
+OTP rules: 6 digits, 5 minute expiry, 5 wrong tries, resend after 30 s, 5 sends per phone per hour,
+20 sends per IP per 10 minutes. Only hashes of codes and tokens are stored. Sessions last 90 days.
+
+## Deploy (Supabase + Render)
+
+1. **Database.** In Supabase: Project Settings → Database → Connection string → **Transaction pooler**
+   (port 6543). It looks like
+   `postgresql://postgres.<project-ref>:<password>@aws-1-ap-northeast-2.pooler.supabase.com:6543/postgres`.
+   The server connects as the `postgres` role with SSL, so row-level security and a disabled Data API
+   don't get in its way. Tables are created on first start.
+2. **Web service.** On [render.com](https://render.com): New → Web Service → connect this GitHub repo.
+   - Runtime: **Docker** (uses the `Dockerfile`), instance type: **Free**
+   - Region: **Singapore** (closest to the Seoul database)
+   - Health check path: `/api/health`
+3. **Environment variables** (Render → Environment):
+   - `DATABASE_URL` = the pooler connection string from step 1
+   - `ADMIN_TOKEN` = a long random string (e.g. `openssl rand -hex 24`)
+   - `SMS_API_KEY` = Fast2SMS key (optional; without it OTP runs in demo mode)
+   - `SARVAM_API_KEY` = Sarvam key (optional)
+   - `OTP_SECRET` = a long random string (optional, keeps pending codes valid across restarts)
+
+   Render sets `PORT` and `RENDER` itself; `RENDER` makes the server trust its proxy for client IPs.
+4. Deploy, then open `https://<service>.onrender.com/api/health` → `{"ok":true,"db":"postgres"}`.
+   Admin: `https://<service>.onrender.com/admin?key=<ADMIN_TOKEN>`. Riders show up in Supabase's
+   Table Editor under `users`.
+
+The free instance sleeps after 15 minutes idle; the first request after that takes ~30 s. The app keeps
+working offline meanwhile and syncs when the server answers.
+
+GitHub Pages (`.github/workflows/pages.yml`) only serves `public/`: there is no backend there, so login
+falls back to the on-device demo and sync quietly does nothing.

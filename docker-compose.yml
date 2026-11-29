@@ -5,7 +5,17 @@ services:
       - "3000:3000"
     init: true
     environment:
-      # Empty when unset, so the app starts with no .env and no keys.
+      # All empty when unset, so `docker compose up` works with no .env and no keys:
+      # browser voice, demo OTP, SQLite in the veloce-data volume.
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SMS_API_KEY: ${SMS_API_KEY:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      DATA_DIR: /app/data
       PORT: 3000
+    volumes:
+      - veloce-data:/app/data
     restart: unless-stopped
+
+volumes:
+  veloce-data:

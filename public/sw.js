@@ -5,10 +5,10 @@
 //   pages, index.html, .js, .css, .json -> network first (always the newest code when online),
 //                                          cache only when offline, so new HTML never runs with old JS
 //   images, font files, Google Fonts    -> cache first (they rarely change)
-//   /api/*                              -> never cached
+//   /api/*, /r/* (receipts), /admin     -> never cached, always live
 // Bump VERSION whenever app files change so phones drop the old cache.
 
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CACHE = `veloce-${VERSION}`;
 const FONT_CACHE = 'veloce-fonts';
 
@@ -19,6 +19,7 @@ const APP_SHELL = [
   './js/app.js',
   './js/parser.js',
   './js/storage.js',
+  './js/sync.js',
   './js/voice.js',
   './manifest.json',
   './img/mark.svg',
@@ -39,6 +40,7 @@ const APP_SHELL = [
 
 const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
 const IMAGE_EXT = /\.(png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf)$/i; // images and font files: cache first
+const LIVE_ONLY = //(api|r)/|/admin(/|$)/; // server data: never cached
 const scopeUrl = (path) => new URL(path, self.registration.scope).href;
 
 self.addEventListener('install', (event) => {
@@ -98,7 +100,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   if (url.origin === self.location.origin) {
-    if (url.pathname.includes('/api/')) return; // voice, config, OTP: always live
+    if (LIVE_ONLY.test(url.pathname)) return; // voice, OTP, sync, receipts, admin: always live
     if (IMAGE_EXT.test(url.pathname)) {
       event.respondWith(cacheFirst(request, CACHE));
     } else {
