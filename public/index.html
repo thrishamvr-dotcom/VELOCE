@@ -212,19 +212,28 @@
           </div>
       </div>
 
-      <div class="sf-card" data-page="2">
+      <div class="sf-card" data-page="2" id="ins-card">
         <h2 class="sf-h orange"><span class="sf-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><span data-t="ins"></span> <em data-t="opt"></em></h2>
-        <div class="fld">
+        <div class="ins-ask-wrap">
+          <p class="ins-ask-q" id="ins-ask-q">Do you have vehicle insurance?</p>
+          <div class="ins-ask-btns">
+            <button type="button" class="ins-toggle" id="ins-yes">Yes, enter details</button>
+            <button type="button" class="ins-toggle" id="ins-no-btn">No, skip to main page</button>
+          </div>
+        </div>
+        <div id="ins-fields" hidden>
+          <div class="fld">
             <label for="ins-co" data-t="company"></label>
             <div class="fin"><input id="ins-co" type="text" inputmode="text" autocomplete="off">
               <button type="button" class="fmic" data-for="ins-co" data-kind="text" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
           </div>
-        <div class="fld">
+          <div class="fld">
             <label for="ins-no" data-t="policy"></label>
             <div class="fin"><input id="ins-no" type="text" inputmode="text" autocomplete="off">
               <button type="button" class="fmic" data-for="ins-no" data-kind="code" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button></div>
           </div>
-        <div class="fld"><label for="ins-exp" data-t="expiry"></label><div class="fin"><input id="ins-exp" type="date"></div></div>
+          <div class="fld"><label for="ins-exp" data-t="expiry"></label><div class="fin"><input id="ins-exp" type="date"></div></div>
+        </div>
       </div>
       <p class="err" id="sf-err" role="alert"></p>
     </div>

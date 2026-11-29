@@ -686,10 +686,49 @@ async function startSafety() {
   $('ins-no').value = s.insurance?.policy || '';
   $('ins-exp').value = s.insurance?.expiry || '';
   $('sf-err').textContent = '';
+
+  const INS_ASK = {
+    'en-IN': ['Do you have vehicle insurance?', 'Yes, enter details', 'No, skip to main page'],
+    'ml-IN': ['വാഹന ഇൻഷുറൻസ് ഉണ്ടോ?', 'ഉണ്ട്, വിവരങ്ങൾ നൽകാം', 'ഇല്ല, മെയിൻ പേജിലേക്ക് പോകുക'],
+    'hi-IN': ['क्या आपके पास वाहन बीमा है?', 'हाँ, जानकारी भरें', 'नहीं, मुख्य पेज पर जाएँ'],
+    'ta-IN': ['வாகனக் காப்பீடு உள்ளதா?', 'ஆம், விவரங்கள் தருகிறேன்', 'இல்லை, முதன்மைப் பக்கம் செல்லவும்'],
+    'te-IN': ['వాహన బీమా ఉందా?', 'అవును, వివరాలు ఇవ్వండి', 'లేదు, ప్రధాన పేజీకి వెళ్లండి'],
+    'kn-IN': ['ವಾಹನ ವಿಮೆ ಇದೆಯೇ?', 'ಹೌದು, ವಿವರ ನಮೂದಿಸಿ', 'ಇಲ್ಲ, ಮುಖ್ಯ ಪುಟಕ್ಕೆ ಹೋಗಿ'],
+    'bn-IN': ['গাড়ির বিমা আছে?', 'হ্যাঁ, বিবরণ দিন', 'না, মূল পেজে যান'],
+    'mr-IN': ['वाहन विमा आहे का?', 'होय, माहिती भरा', 'नाही, मुख्य पृष्ठावर जा'],
+    'gu-IN': ['વાહન વીમો છે?', 'હા, વિગત આપો', 'ના, મુખ્ય પૃષ્ઠ પર જાઓ'],
+    'pa-IN': ['ਵਾਹਨ ਬੀਮਾ ਹੈ?', 'ਹਾਂ, ਵੇਰਵਾ ਦਿਓ', 'ਨਹੀਂ, ਮੁੱਖ ਪੰਨੇ ਤੇ ਜਾਓ'],
+  };
+  const [askQ, btnYes, btnNo] = INS_ASK[pf.lang] || INS_ASK['en-IN'];
+  if ($('ins-ask-q')) $('ins-ask-q').textContent = askQ;
+  if ($('ins-yes')) $('ins-yes').textContent = btnYes;
+  if ($('ins-no-btn')) $('ins-no-btn').textContent = btnNo;
+
+  const hasIns = Boolean(s.insurance?.policy || s.insurance?.company || s.insurance?.expiry);
+  if ($('ins-fields')) $('ins-fields').hidden = !hasIns;
+  if ($('ins-yes')) $('ins-yes').classList.toggle('on', hasIns);
+  if ($('ins-no-btn')) $('ins-no-btn').classList.remove('on');
+
   updateTiles();
   setSafetyPage(1);
   show('safety');
 }
+
+$('ins-yes')?.addEventListener('click', () => {
+  $('ins-yes')?.classList.add('on');
+  $('ins-no-btn')?.classList.remove('on');
+  if ($('ins-fields')) $('ins-fields').hidden = false;
+  $('ins-no')?.focus();
+});
+$('ins-no-btn')?.addEventListener('click', () => {
+  $('ins-no-btn')?.classList.add('on');
+  $('ins-yes')?.classList.remove('on');
+  if ($('ins-fields')) $('ins-fields').hidden = true;
+  if ($('ins-co')) $('ins-co').value = '';
+  if ($('ins-no')) $('ins-no').value = '';
+  if ($('ins-exp')) $('ins-exp').value = '';
+  saveSafety();
+});
 
 $('done-next').addEventListener('click', () => { if (pf.fromHome) { startHome(); return; } sfFromHome = false; startSafety(); });
 
@@ -758,11 +797,12 @@ async function saveSafety() {
 
   const contacts = [{ name: c1.name, phone: '+91' + c1.phone }];
   if (c2.phone) contacts.push({ name: c2.name || 'Contact 2', phone: '+91' + c2.phone });
-  const insurance = {
+  const hasInsOpen = $('ins-fields') && !$('ins-fields').hidden;
+  const insurance = hasInsOpen ? {
     company: $('ins-co').value.trim(),
     policy: $('ins-no').value.trim().toUpperCase(),
     expiry: $('ins-exp').value,
-  };
+  } : {};
   try {
     await saveSettings({
       contacts, vehicleNo: veh || '', insurance,

@@ -307,6 +307,14 @@ button { font: inherit; cursor: pointer; }
 .sf-pages span.on { width: 34px; background: #111318; }
 #safety .sf-card[hidden] { display: none !important; }
 
+/* Insurance optional choice */
+.ins-ask-wrap { margin-top: 6px; padding: 12px; background: #F8FAFC; border-radius: 14px; border: 1.5px solid #E2E8F0; }
+.ins-ask-q { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: #111318; }
+.ins-ask-btns { display: flex; gap: 8px; }
+.ins-toggle { flex: 1; min-height: 44px; padding: 6px 10px; border: 1.5px solid #CBD5E1; border-radius: 12px; background: #fff; color: #111318; font-size: 13px; font-weight: 700; cursor: pointer; transition: all .2s; }
+.ins-toggle.on { background: #111318; color: #fff; border-color: #111318; }
+.ins-toggle:active { transform: scale(0.98); }
+
 /* ================= Font: ML-TA-Anandhi for Malayalam, Anek for every other language ================= */
 /* ML-TA-Anandhi (by ThinkingAnt) is used when public/fonts/ML-TA-Anandhi.ttf exists or the font is installed. */
 @font-face {
