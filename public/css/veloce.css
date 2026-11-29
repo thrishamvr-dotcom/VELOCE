@@ -523,6 +523,148 @@ body, button, input, .lang { font-family: var(--font); }
 .sos-call-btn { min-height: 48px; width: 100%; border: 1.5px solid rgba(255,255,255,.6); border-radius: 16px; background: rgba(0,0,0,.35); color: #fff; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer; transition: transform .15s; }
 .sos-call-btn:active { transform: scale(0.98); }
 
+/* Automated Server Voice Call & SMS Screen */
+.call-over {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  background: radial-gradient(circle at 50% 30%, #1E1B4B 0%, #0F172A 70%, #020617 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+.call-over[hidden] { display: none !important; }
+.call-box {
+  width: 100%;
+  max-width: 380px;
+  padding: 30px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.call-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  color: #FCA5A5;
+  margin-bottom: 24px;
+}
+.call-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #EF4444;
+  box-shadow: 0 0 10px #EF4444;
+  animation: ping 1.2s infinite;
+}
+.call-avatar {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #EF4444, #B91C1C);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 38px;
+  box-shadow: 0 0 0 12px rgba(239, 68, 68, 0.2);
+  margin-bottom: 16px;
+  animation: pulse 2s infinite;
+}
+.call-name {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.call-phone {
+  margin: 4px 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #94A3B8;
+}
+.call-status {
+  font-size: 15px;
+  font-weight: 700;
+  color: #38BDF8;
+  margin-bottom: 6px;
+}
+.call-timer {
+  font-size: 20px;
+  font-weight: 800;
+  color: #F8FAFC;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 20px;
+}
+.call-sms-card {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 16px;
+  padding: 14px;
+  text-align: left;
+  margin-bottom: 24px;
+  backdrop-filter: blur(10px);
+}
+.call-sms-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.sms-badge {
+  background: #10B981;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+.sms-ts {
+  font-size: 12px;
+  color: #94A3B8;
+}
+.call-sms-text {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #E2E8F0;
+}
+.call-sms-link {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  color: #38BDF8;
+  text-decoration: underline;
+}
+.call-actions {
+  width: 100%;
+}
+.call-end-btn {
+  width: 100%;
+  min-height: 54px;
+  border: 0;
+  border-radius: 18px;
+  background: #EF4444;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(239, 68, 68, 0.4);
+  transition: transform .15s;
+}
+.call-end-btn:active {
+  transform: scale(0.98);
+}
+
 @media print {
   body * { visibility: hidden !important; }
   #rc-paper, #rc-paper * { visibility: visible !important; }

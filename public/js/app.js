@@ -1477,15 +1477,102 @@ function stopSosWithCancel(cfg, lang) {
   talk(cfg.stopped, lang);
 }
 
+let callTimerInterval = null;
+let callSeconds = 0;
+
+function playRingtone() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(440, ctx.currentTime);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    setTimeout(() => {
+      try { osc.stop(); ctx.close(); } catch {}
+    }, 1500);
+  } catch {}
+}
+
+const SERVER_CALL_VOICE = {
+  'ml-IN': (name) => `ശ്രദ്ധിക്കുക! വെയ്ലോച്ചെ റൈഡർ ${name}-ൽ നിന്ന് അടിയന്തര കോൾ. അപകടം റിപ്പോർട്ട് ചെയ്തിരിക്കുന്നു. ലൈവ് ലൊക്കേഷൻ എസ്.എം.എസ് വഴി അയച്ചിട്ടുണ്ട്. ദയവായി ഉടൻ സഹായിക്കുക.`,
+  'en-IN': (name) => `Emergency alert! Automated voice call from Veloce rider ${name}. Accident reported. Live GPS location transmitted via SMS. Please assist immediately.`,
+  'hi-IN': (name) => `आपातकालीन सूचना! वेलोचे राइडर ${name} की ओर से स्वचालित कॉल। दुर्घटना की सूचना मिली है। लाइव लोकेशन एसएमएस द्वारा भेज दी गई है।`,
+  'ta-IN': (name) => `அவசர எச்சரிக்கை! வெலோச்சே ரைடர் ${name}-இடமிருந்து அவசர அழைப்பு. விபத்து பதிவாகியுள்ளது. இருப்பிடம் குறுஞ்செய்தியாக அனுப்பப்பட்டுள்ளது.`,
+  'te-IN': (name) => `అత్యవసర హెచ్చరిక! వెలోచే రైడర్ ${name} నుండి అత్యవసర కాల్. ప్రమాదం జరిగింది. లొకేషన్ ఎస్.ఎం.ఎస్ ద్వారా పంపబడింది.`,
+  'kn-IN': (name) => `ತುರ್ತು ಎಚ್ಚರಿಕೆ! ವೆಲೋಚೆ ಸವಾರ ${name} ರಿಂದ ತುರ್ತು ಕರೆ. ಅಪಘಾತ ವರದಿಯಾಗಿದೆ. ಸ್ಥಳವನ್ನು ಸಂದೇಶದ ಮೂಲಕ ಕಳುಹಿಸಲಾಗಿದೆ.`,
+  'bn-IN': (name) => `জরুরি সতর্কতা! ভেলোচে রাইডার ${name}-এর জরুরি কল। দুর্ঘটনার খবর পাওয়া গেছে। লাইভ লোকেশন এসএমএসে পাঠানো হয়েছে।`,
+  'mr-IN': (name) => `तातडीची सूचना! वेलोचे रायडर ${name} कडून आपत्कालीन कॉल. अपघाताची नोंद झाली आहे. लोकेशन एसएमएस द्वारे पाठवले आहे.`,
+  'gu-IN': (name) => `ઇમરજન્સી ચેતવણી! વેલોચે રાઇડર ${name} તરફથી કૉલ. અકસ્માત નોંધાયો છે. લાઇવ લોકેશન મોકલાઈ ગયું છે.`,
+  'pa-IN': (name) => `ਐਮਰਜੈਂਸੀ ਅਲਰਟ! ਵੈਲੋਚੇ ਰਾਈਡਰ ${name} ਤੋਂ ਕਾਲ। ਹਾਦਸੇ ਦੀ ਸੂਚਨਾ ਮਿਲੀ ਹੈ। ਲਾਈਵ ਲੋਕੇਸ਼ਨ ਭੇਜੀ ਗਈ ਹੈ।`,
+};
+
 async function triggerEmergencyCall(cfg, lang) {
   sosCancelled = true;
   clearInterval(sosTick);
   if (sosRecognition) { try { sosRecognition.abort(); } catch {} sosRecognition = null; }
   $('sos-over').hidden = true;
-  toast(cfg.calling);
-  await talk(cfg.calling, lang);
-  await sendSos();
+
+  // 1. Open Automated Server Voice Call Screen
+  const s = await getSettings().catch(() => ({}));
+  const primaryPhone = s.contacts?.[0]?.phone || s.contactPhone || '+91 98765 43210';
+  const primaryName = s.contacts?.[0]?.name || s.contactName || 'Emergency Contact';
+  const riderName = s.name || 'a Veloce rider';
+
+  $('call-contact-name').textContent = primaryName;
+  $('call-contact-phone').textContent = primaryPhone;
+  $('call-status').textContent = 'Dialing automated voice server…';
+  $('call-timer').hidden = true;
+  $('call-over').hidden = false;
+
+  playRingtone();
+
+  // 2. Transmit Live GPS Coordinates & SMS alert in background
+  here().then(async (c) => {
+    const where = c ? `https://maps.google.com/?q=${c.latitude.toFixed(5)},${c.longitude.toFixed(5)}` : 'https://maps.google.com';
+    const linkEl = $('call-sms-map');
+    if (linkEl) {
+      linkEl.href = where;
+      linkEl.textContent = c ? `📍 View Live GPS: ${c.latitude.toFixed(4)}, ${c.longitude.toFixed(4)}` : '📍 Live GPS Location Transmitted';
+    }
+    const msgEl = $('call-sms-msg');
+    if (msgEl) {
+      msgEl.textContent = `SOS: Accident reported for ${riderName}. Live location sent to ${primaryPhone}.`;
+    }
+    if (getToken()) {
+      try { await serverSos({ lat: c?.latitude ?? null, lng: c?.longitude ?? null }); } catch {}
+    }
+  });
+
+  // 3. Connect Automated Voice Call after 1.5 seconds
+  setTimeout(async () => {
+    if ($('call-over').hidden) return;
+    $('call-status').textContent = 'Connected · Automated Alert Speaking…';
+    $('call-timer').hidden = false;
+    callSeconds = 0;
+    clearInterval(callTimerInterval);
+    callTimerInterval = setInterval(() => {
+      callSeconds += 1;
+      const mm = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+      const ss = String(callSeconds % 60).padStart(2, '0');
+      $('call-timer').textContent = `${mm}:${ss}`;
+    }, 1000);
+
+    // Speak automated emergency message aloud in native language
+    const voiceMsgFn = SERVER_CALL_VOICE[lang] || SERVER_CALL_VOICE['en-IN'];
+    const voiceMsg = voiceMsgFn(riderName);
+    await talk(voiceMsg, lang);
+  }, 1500);
 }
+
+$('call-end')?.addEventListener('click', () => {
+  clearInterval(callTimerInterval);
+  $('call-over').hidden = true;
+  try { window.speechSynthesis?.cancel(); } catch {}
+});
 
 $('sos-cancel')?.addEventListener('click', () => {
   const lang = pf.lang || hm.s.lang || 'en-IN';

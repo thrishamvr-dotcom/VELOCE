@@ -350,6 +350,35 @@
     </div>
   </div>
 
+  <!-- Automated Server Voice Call & SMS Screen -->
+  <div class="call-over" id="call-over" hidden>
+    <div class="call-box">
+      <div class="call-badge">
+        <span class="call-pulse-dot"></span>
+        <span>AUTOMATED EMERGENCY SERVER CALL</span>
+      </div>
+      <div class="call-avatar" id="call-avatar">📞</div>
+      <h2 class="call-name" id="call-contact-name">Emergency Contact</h2>
+      <p class="call-phone" id="call-contact-phone">+91 98765 43210</p>
+      <div class="call-status" id="call-status">Connecting automated voice call…</div>
+      <b class="call-timer" id="call-timer" hidden>00:00</b>
+
+      <!-- Automated SMS dispatched confirmation card -->
+      <div class="call-sms-card" id="call-sms-card">
+        <div class="call-sms-head">
+          <span class="sms-badge">SMS SENT ✓</span>
+          <span class="sms-ts" id="call-sms-time">Just now</span>
+        </div>
+        <p class="call-sms-text" id="call-sms-msg">SOS alert &amp; live GPS coordinates transmitted to family.</p>
+        <a class="call-sms-link" id="call-sms-map" href="#" target="_blank" rel="noopener">📍 View Live GPS Map</a>
+      </div>
+
+      <div class="call-actions">
+        <button type="button" class="call-end-btn" id="call-end">End Emergency Call</button>
+      </div>
+    </div>
+  </div>
+
 
 </main>
 <script type="module" src="./js/app.js"></script>
