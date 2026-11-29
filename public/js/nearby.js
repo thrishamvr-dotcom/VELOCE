@@ -189,6 +189,38 @@ export async function routeInfo(from, to) {
   return { metres, seconds };
 }
 
+// Full live turn-by-turn routing with real distances, roads & maneuvers from OSRM
+export async function fetchLiveNavigationRoute(destName, here) {
+  if (!here) {
+    try { here = await getPosition(); } catch { here = { lat: 30.9010, lon: 75.8573 }; }
+  }
+  let geo = null;
+  try { geo = await geocode(destName, here); } catch { geo = null; }
+  if (!geo) return null;
+  const url = `https://router.project-osrm.org/route/v1/driving/${here.lon},${here.lat};${geo.lon},${geo.lat}?steps=true&overview=false`;
+  try {
+    const data = await getJSON(url, {}, 8000);
+    const route = data.routes?.[0];
+    if (!route) throw new Error('no route');
+    return {
+      destination: geo.name || destName,
+      totalMetres: route.distance,
+      totalSeconds: route.duration,
+      steps: route.legs?.[0]?.steps || [],
+      destCoords: { lat: geo.lat, lon: geo.lon },
+    };
+  } catch {
+    const metres = haversine(here, geo) * 1.35;
+    return {
+      destination: geo.name || destName,
+      totalMetres: metres,
+      totalSeconds: (metres / 1000 / 50) * 3600,
+      steps: [],
+      destCoords: { lat: geo.lat, lon: geo.lon },
+    };
+  }
+}
+
 export const mapsLink = (p) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=driving`;
 
 // ---------- answering: speaks + shows a small card through the app's own helpers ----------

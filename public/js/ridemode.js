@@ -3,7 +3,7 @@
 // "bachao" (SOS, cancel by voice), "pahunch gaya" (ride done -> asks the earnings).
 // Web limits: the screen stays on (Wake Lock) and Veloce must stay open; listening pauses while Veloce speaks.
 
-import { nearbyIntent, answerNearby, getPosition, geocode, routeInfo, sayDist, sayMin, mapsLink } from './nearby.js';
+import { nearbyIntent, answerNearby, getPosition, geocode, routeInfo, sayDist, sayMin, mapsLink, fetchLiveNavigationRoute } from './nearby.js';
 
 // [0 title, 1 listening, 2 speaking, 3 paused, 4 pause mic, 5 resume mic, 6 end ride, 7 hint,
 //  8 started (spoken), 9 paused (spoken), 10 cancelled, 11 no mic support]
@@ -49,6 +49,226 @@ function playNavChime() {
     osc.stop(now + 0.35);
     setTimeout(() => { try { ctx.close(); } catch {} }, 450);
   } catch {}
+}
+
+function formatRoadDistance(metres, lang) {
+  if (metres < 1000) {
+    const m = Math.max(10, Math.round(metres / 10) * 10);
+    if (lang === 'ml-IN') return `${m} മീറ്റർ`;
+    if (lang === 'hi-IN') return `${m} मीटर`;
+    if (lang === 'ta-IN') return `${m} மீட்டர்`;
+    return `${m} m`;
+  }
+  const km = (metres / 1000).toFixed(1);
+  if (lang === 'ml-IN') return `${km} കി.മീ`;
+  if (lang === 'hi-IN') return `${km} किमी`;
+  if (lang === 'ta-IN') return `${km} கி.மீ`;
+  return `${km} km`;
+}
+
+function formatRoadDuration(seconds, lang) {
+  const mins = Math.max(1, Math.round(seconds / 60));
+  if (mins < 60) {
+    if (lang === 'ml-IN') return `${mins} മിനിറ്റ്`;
+    if (lang === 'hi-IN') return `${mins} मिनट`;
+    if (lang === 'ta-IN') return `${mins} நிமிடம்`;
+    return `${mins} min`;
+  }
+  const hrs = Math.floor(mins / 60);
+  const remMin = mins % 60;
+  if (lang === 'ml-IN') return `${hrs} മണിക്കൂർ ${remMin ? remMin + ' മി.' : ''}`;
+  if (lang === 'hi-IN') return `${hrs} घंटे ${remMin ? remMin + ' मि.' : ''}`;
+  if (lang === 'ta-IN') return `${hrs} மணி ${remMin ? remMin + ' நிமி.' : ''}`;
+  return `${hrs} hr ${remMin ? remMin + ' min' : ''}`;
+}
+
+function getManeuverIcon(maneuver) {
+  const type = maneuver?.type || '';
+  const mod = maneuver?.modifier || '';
+  if (type === 'arrive') return '🏁';
+  if (type === 'depart') return '⬆️';
+  if (type === 'roundabout' || type === 'rotary') return '🔄';
+  if (mod.includes('slight left')) return '↖️';
+  if (mod.includes('slight right')) return '↗️';
+  if (mod.includes('sharp left')) return '⮌';
+  if (mod.includes('sharp right')) return '⮎';
+  if (mod.includes('left')) return '↰';
+  if (mod.includes('right')) return '↱';
+  if (mod.includes('u-turn') || mod.includes('uturn')) return '↩️';
+  return '⬆️';
+}
+
+function describeManeuver(maneuver, roadName, distStr, lang, isLast, place, totalDistStr) {
+  const type = maneuver?.type || '';
+  const mod = maneuver?.modifier || '';
+  const road = roadName ? roadName.trim() : '';
+
+  if (isLast || type === 'arrive') {
+    if (lang === 'ml-IN') return {
+      txt: `${place}-ൽ എത്തിച്ചേർന്നു`,
+      spoken: `നിങ്ങളുടെ ലക്ഷ്യസ്ഥാനമായ ${place}-ൽ എത്തിച്ചേർന്നു. സുരക്ഷിതമായി പാർക്ക് ചെയ്യുക.`
+    };
+    if (lang === 'hi-IN') return {
+      txt: `${place} पहुंच गए`,
+      spoken: `आप अपनी मंजिल ${place} पहुंच चुके हैं। सुरक्षित पार्क करें!`
+    };
+    if (lang === 'ta-IN') return {
+      txt: `${place} அடைந்துவிட்டீர்கள்`,
+      spoken: `நீங்கள் ${place} அடைந்துவிட்டீர்கள். பாதுகாப்பாக நிறுத்தவும்!`
+    };
+    return {
+      txt: `Arrived at ${place}`,
+      spoken: `You have arrived at your destination, ${place}. Safe parking!`
+    };
+  }
+
+  if (type === 'depart') {
+    if (lang === 'ml-IN') return {
+      txt: road ? `${road}-ലൂടെ നേരെ പോവുക` : 'പ്രധാന റോഡിലൂടെ മുന്നോട്ട് പോവുക',
+      spoken: `${place}-ലേക്ക് ലൈവ് റൂട്ട് ആരംഭിക്കുന്നു. മൊത്തം ദൂരം ${totalDistStr || distStr}. ${road ? road + '-ലൂടെ ' : ''}${distStr} നേരെ മുന്നോട്ട് പോവുക.`
+    };
+    if (lang === 'hi-IN') return {
+      txt: road ? `${road} पर सीधे चलें` : 'सीधे आगे बढ़ें',
+      spoken: `${place} के लिए लाइव नेविगेशन शुरू। कुल दूरी ${totalDistStr || distStr}। ${road ? road + ' पर ' : ''}${distStr} सीधे चलें।`
+    };
+    if (lang === 'ta-IN') return {
+      txt: road ? `${road} சாலையில் நேராக செல்லவும்` : 'நேராக செல்லவும்',
+      spoken: `${place} வழிகாட்டல் தொடங்குகிறது. மொத்த தூரம் ${totalDistStr || distStr}. ${road ? road + ' வழியே ' : ''}${distStr} நேராக செல்லவும்.`
+    };
+    return {
+      txt: road ? `Head along ${road}` : 'Head straight on main road',
+      spoken: `Starting navigation to ${place}. Total distance is ${totalDistStr || distStr}. ${road ? 'Follow ' + road + ' for ' : 'Head straight for '}${distStr}.`
+    };
+  }
+
+  let dirWord = 'നേരെ';
+  let dirEn = 'straight';
+  let dirHi = 'सीधे';
+  let dirTa = 'நேராக';
+
+  if (mod.includes('left')) {
+    dirWord = mod.includes('slight') ? 'അല്പം ഇടത്തോട്ട്' : 'ഇടത്തോട്ട്';
+    dirEn = mod.includes('slight') ? 'slight left' : 'left';
+    dirHi = mod.includes('slight') ? 'हल्का बाएं' : 'बाएं';
+    dirTa = mod.includes('slight') ? 'சற்று இடதுபுறம்' : 'இடதுபுறம்';
+  } else if (mod.includes('right')) {
+    dirWord = mod.includes('slight') ? 'അല്പം വലത്തോട്ട്' : 'വലത്തോട്ട്';
+    dirEn = mod.includes('slight') ? 'slight right' : 'right';
+    dirHi = mod.includes('slight') ? 'हल्का दाएं' : 'दाएं';
+    dirTa = mod.includes('slight') ? 'சற்று வலதுபுறம்' : 'வலதுபுறம்';
+  } else if (mod.includes('uturn') || mod.includes('u-turn')) {
+    dirWord = 'യു-ടേൺ എടുക്കുക';
+    dirEn = 'make a U-turn';
+    dirHi = 'यू-टर्न लें';
+    dirTa = 'யூ-டர்ன் எடுக்கவும்';
+  } else if (type === 'roundabout' || type === 'rotary') {
+    dirWord = 'റൗണ്ട്എബൗട്ടിലൂടെ പോവുക';
+    dirEn = 'enter roundabout';
+    dirHi = 'गोलचक्कर पार करें';
+    dirTa = 'வட்டப்பாதையில் செல்லவும்';
+  }
+
+  if (lang === 'ml-IN') {
+    return {
+      txt: road ? `${road}-ലേക്ക് ${dirWord} തിരിയുക` : `${dirWord} തിരിയുക`,
+      spoken: `${distStr} കഴിഞ്ഞ് ${road ? road + '-ലേക്ക് ' : ''}${dirWord} തിരിയുക.`
+    };
+  }
+  if (lang === 'hi-IN') {
+    return {
+      txt: road ? `${road} की ओर ${dirHi} मुड़ें` : `${dirHi} मुड़ें`,
+      spoken: `${distStr} में ${road ? road + ' की ओर ' : ''}${dirHi} मुड़ें।`
+    };
+  }
+  if (lang === 'ta-IN') {
+    return {
+      txt: road ? `${road} நோக்கி ${dirTa} திரும்பவும்` : `${dirTa} திரும்பவும்`,
+      spoken: `${distStr} இல் ${road ? road + ' வழியே ' : ''}${dirTa} திரும்பவும்.`
+    };
+  }
+  return {
+    txt: road ? `Turn ${dirEn} onto ${road}` : `Turn ${dirEn}`,
+    spoken: `In ${distStr}, turn ${dirEn}${road ? ' onto ' + road : ''}.`
+  };
+}
+
+function buildRealSteps(routeData, place, lang) {
+  if (!routeData || !routeData.steps || !routeData.steps.length) {
+    const totalDist = formatRoadDistance(routeData?.totalMetres || 3000, lang);
+    const dur = formatRoadDuration(routeData?.totalSeconds || 600, lang);
+    const stepsFn = NAV_STEPS[lang] || NAV_STEPS['en-IN'];
+    const fb = stepsFn(place);
+    fb[0].dist = totalDist;
+    fb[0].txt = `${place} (${totalDist} · ${dur})`;
+    return fb;
+  }
+
+  const raw = routeData.steps;
+  const filtered = [raw[0]];
+
+  for (let i = 1; i < raw.length - 1; i++) {
+    const s = raw[i];
+    const prev = filtered[filtered.length - 1];
+    const m = s.maneuver || {};
+    const t = m.type || '';
+    const mod = m.modifier || '';
+    const d = s.distance || 0;
+    const name = s.name || '';
+
+    // Skip micro continuations (< 35m) without specific turn maneuvers
+    if (d < 35 && !(name && (t === 'turn' || mod.includes('left') || mod.includes('right')))) {
+      continue;
+    }
+    // If same road and continue, merge distance with previous
+    if (name && name === prev.name && (t === 'continue' || mod === 'straight' || mod === '')) {
+      prev.distance = (prev.distance || 0) + d;
+      continue;
+    }
+    filtered.push(s);
+  }
+  filtered.push(raw[raw.length - 1]);
+
+  let chosen = filtered;
+  if (filtered.length > 20) {
+    const head = filtered.slice(0, 6);
+    const tail = filtered.slice(-3);
+    const middle = filtered.slice(6, -3);
+    middle.sort((a, b) => (b.distance || 0) - (a.distance || 0));
+    const selectedMid = middle.slice(0, 8);
+    selectedMid.sort((a, b) => raw.indexOf(a) - raw.indexOf(b));
+    chosen = [...head, ...selectedMid, ...tail];
+  }
+
+  const totalDistStr = formatRoadDistance(routeData.totalMetres || 0, lang);
+  const out = [];
+  for (let i = 0; i < chosen.length; i++) {
+    const s = chosen[i];
+    const isLast = i === chosen.length - 1;
+    const distStr = formatRoadDistance(s.distance || 0, lang);
+    const ico = getManeuverIcon(s.maneuver);
+    const desc = describeManeuver(s.maneuver, s.name, distStr, lang, isLast, place, totalDistStr);
+
+    let nextTxt = '';
+    if (!isLast && i + 1 < chosen.length) {
+      const nextS = chosen[i + 1];
+      const nextDist = formatRoadDistance(nextS.distance || 0, lang);
+      const nextDesc = describeManeuver(nextS.maneuver, nextS.name, nextDist, lang, i + 1 === chosen.length - 1, place, totalDistStr);
+      nextTxt = `Next: ${nextDesc.txt}`;
+    } else {
+      nextTxt = lang === 'ml-IN' ? 'ലക്ഷ്യസ്ഥാനത്ത് എത്തിച്ചേർന്നു' : 'Destination reached';
+    }
+
+    out.push({
+      ico,
+      dist: distStr,
+      txt: desc.txt,
+      next: nextTxt,
+      spoken: desc.spoken,
+      rawDistance: s.distance || 0
+    });
+  }
+
+  return out;
 }
 
 const NAV_STEPS = {
@@ -189,21 +409,21 @@ export function openRideMode(ctx) {
   const info = el('p', 'rm-info', '');
   top.append(title, dest, info);
 
-  // Turn-by-turn navigation engine
-  const stepsFn = NAV_STEPS[lang] || NAV_STEPS['en-IN'];
-  const steps = stepsFn(ctx.place);
+  // Turn-by-turn navigation engine: live GPS road routing
+  const fallbackFn = NAV_STEPS[lang] || NAV_STEPS['en-IN'];
+  let steps = fallbackFn(ctx.place);
   let stepIdx = 0;
 
   const navCard = el('div', 'rm-nav-card');
   const navHeader = el('div', 'rm-nav-header');
-  navHeader.innerHTML = `<span class="rm-nav-badge"><span class="rm-nav-pulse"></span>EYES-FREE VOICE NAV</span><span class="rm-nav-step-count">STEP 1 OF ${steps.length}</span>`;
+  navHeader.innerHTML = `<span class="rm-nav-badge"><span class="rm-nav-pulse"></span>EYES-FREE VOICE NAV</span><span class="rm-nav-step-count">CALCULATING ROUTE…</span>`;
 
   const navMain = el('div', 'rm-nav-main');
-  const navIco = el('div', 'rm-nav-ico', steps[0].ico);
+  const navIco = el('div', 'rm-nav-ico', '🧭');
   const navDetails = el('div', 'rm-nav-details');
-  const navDist = el('div', 'rm-nav-dist', steps[0].dist);
-  const navTxt = el('div', 'rm-nav-txt', steps[0].txt);
-  const navNext = el('div', 'rm-nav-next', steps[0].next);
+  const navDist = el('div', 'rm-nav-dist', 'GPS Route');
+  const navTxt = el('div', 'rm-nav-txt', `Connecting road route to ${ctx.place}…`);
+  const navNext = el('div', 'rm-nav-next', 'Acquiring real road coordinates…');
   navDetails.append(navDist, navTxt, navNext);
   navMain.append(navIco, navDetails);
 
@@ -213,11 +433,12 @@ export function openRideMode(ctx) {
   function scheduleNextAutoTurn() {
     clearTimeout(autoNavTimer);
     if (stepIdx >= steps.length - 1) return;
-    // Auto-advance after 13s so voice automatically announces the next turn
+    const curDist = steps[stepIdx].rawDistance || 500;
+    const delayMs = curDist > 2000 ? 25000 : curDist > 800 ? 18000 : 13000;
     autoNavTimer = setTimeout(() => {
       if (!st || !st.active) return;
       advanceStep(true);
-    }, 13000);
+    }, delayMs);
   }
 
   function advanceStep(isAuto = false) {
@@ -246,7 +467,8 @@ export function openRideMode(ctx) {
 
   const navCtrls = el('div', 'rm-nav-ctrls');
   const repBtn = btn('rm-nav-btn repeat', '🔊 Repeat', () => {
-    ctx.talk(steps[stepIdx].spoken, lang);
+    playNavChime();
+    setTimeout(() => ctx.talk(steps[stepIdx].spoken, lang), 350);
   });
   const nextBtn = btn('rm-nav-btn next', '➡️ Next Turn', () => {
     advanceStep();
@@ -287,13 +509,45 @@ export function openRideMode(ctx) {
   st.timer = setInterval(refreshInfo, 120000);
   if (!SR) { setState('paused'); heard.textContent = rT(lang, 11); }
 
-  // Announce turn 1 automatically with chime, then auto-advance on timer / movement!
-  playNavChime();
-  setTimeout(() => {
+  // Fetch real road navigation from OSRM + satellite GPS immediately
+  fetchLiveNavigationRoute(ctx.place).then((liveRoute) => {
     if (!st || !st.active) return;
-    ctx.talk(steps[0].spoken, lang);
-    scheduleNextAutoTurn();
-  }, 350);
+    if (liveRoute && (liveRoute.totalMetres > 0 || (liveRoute.steps && liveRoute.steps.length))) {
+      const realSteps = buildRealSteps(liveRoute, ctx.place, lang);
+      if (realSteps && realSteps.length) {
+        steps = realSteps;
+        stepIdx = 0;
+        const distStr = formatRoadDistance(liveRoute.totalMetres, lang);
+        const durStr = formatRoadDuration(liveRoute.totalSeconds, lang);
+        info.textContent = `${distStr} · ${durStr}`;
+        updateNavUI();
+        playNavChime();
+        setTimeout(() => {
+          if (!st || !st.active) return;
+          ctx.talk(steps[0].spoken, lang);
+          scheduleNextAutoTurn();
+        }, 350);
+        return;
+      }
+    }
+    // Fallback if no steps parsed
+    updateNavUI();
+    playNavChime();
+    setTimeout(() => {
+      if (!st || !st.active) return;
+      ctx.talk(steps[0].spoken, lang);
+      scheduleNextAutoTurn();
+    }, 350);
+  }).catch(() => {
+    if (!st || !st.active) return;
+    updateNavUI();
+    playNavChime();
+    setTimeout(() => {
+      if (!st || !st.active) return;
+      ctx.talk(steps[0].spoken, lang);
+      scheduleNextAutoTurn();
+    }, 350);
+  });
 
   // Live GPS movement auto-advance
   if (navigator.geolocation) {
