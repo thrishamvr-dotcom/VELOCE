@@ -931,15 +931,33 @@ function localRouteWeather(route = '') {
   return { temp, ico, desc, tip };
 }
 
-function speakLocal(text, lang = 'en-IN', onEnd) {
+function speakLocal(text, lang = 'en-IN', onEnd, onBlocked) {
   const synth = window.speechSynthesis;
   if (!synth || !window.SpeechSynthesisUtterance) { onEnd?.(); return; }
   try { synth.cancel(); } catch { /* ignore */ }
   const u = new SpeechSynthesisUtterance(text);
   u.lang = lang;
   u.rate = 0.96;
-  if (onEnd) { u.onend = onEnd; u.onerror = onEnd; }
-  setTimeout(() => { try { synth.speak(u); } catch { onEnd?.(); } }, 250);
+  let started = false;
+  let finished = false;
+  const finish = () => { if (!finished) { finished = true; onEnd?.(); } };
+  u.onstart = () => { started = true; };
+  u.onend = finish;
+  u.onerror = finish;
+  try {
+    synth.speak(u);
+  } catch {
+    onBlocked ? onBlocked() : finish();
+    return;
+  }
+  if (onBlocked) {
+    setTimeout(() => {
+      if (!started && !finished && !synth.speaking) {
+        try { synth.cancel(); } catch { /* ignore */ }
+        onBlocked();
+      }
+    }, 600);
+  }
 }
 
 function listenRouteBrowser(lang = 'en-IN') {
@@ -958,8 +976,15 @@ function listenRouteBrowser(lang = 'en-IN') {
   });
 }
 
+function extractPlace(raw) {
+  return raw
+    .replace(/^(i['’]?m|i am|we['’]?re|we are)?\s*(planning\s+to\s+go|going|heading|travelling|traveling|riding)\s*(to|towards)?\s*/i, '')
+    .replace(/^(to|towards)\s+/i, '')
+    .trim() || raw.trim();
+}
+
 function showRouteReview(route, lang = 'en-IN') {
-  const clean = route.trim();
+  const clean = extractPlace(route);
   if (!clean) return;
   const w = localRouteWeather(clean);
   $('hm-route-res').hidden = false;
@@ -967,7 +992,7 @@ function showRouteReview(route, lang = 'en-IN') {
   $('hm-route-name').textContent = `${clean} · ${w.temp}°C (${w.desc})`;
   $('hm-route-desc').textContent = `${w.tip}.`;
   $('hm-route-sub').textContent = 'Tap the mic to check another route';
-  speakLocal(`For ${clean} today, it's ${w.temp} degrees with ${w.desc}. ${w.tip}.`, lang);
+  speakLocal(`For ${clean} today, the weather is ${w.temp} degrees with ${w.desc}. ${w.tip}.`, lang);
 }
 
 function wireRouteVoice() {
@@ -1007,11 +1032,13 @@ async function startHome() {
   const askRoute = wireRouteVoice();
   if (!hmGreeted) {
     hmGreeted = true;
-    const h = new Date().getHours();
-    const tod = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-    const who = hm.s.name ? `, ${hm.s.name}` : '';
-    speakLocal(`${tod}${who}! Where would you like to go today?`, pf.lang || 'en-IN', () => {
-      askRoute?.();
+    const who = hm.s.name ? ` ${hm.s.name}` : '';
+    const lang = pf.lang || 'en-IN';
+    const greeting = `Hello${who}, how are you? Where would you like to go today?`;
+    const runGreeting = () => speakLocal(greeting, lang, () => { askRoute?.(); });
+    speakLocal(greeting, lang, () => { askRoute?.(); }, () => {
+      $('hm-route-sub').textContent = 'Tap anywhere to start voice assistant';
+      document.addEventListener('pointerdown', () => runGreeting(), { once: true });
     });
   }
 }
