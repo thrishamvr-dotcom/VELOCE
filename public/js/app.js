@@ -1,6 +1,7 @@
 // Veloce app (new UI). Built screen by screen.
 // Backend modules from Claude Code: ./voice.js, ./parser.js, ./storage.js
-import { getSettings, saveSettings, addEntry, getToday } from './storage.js';
+import { getSettings, saveSettings, addEntry, getToday, getRange } from './storage.js';
+import { setToken, getToken, syncNow, pushProfile, sendSos as serverSos, makeReceipt, logout } from './sync.js';
 import { parseEntry, parseIntent } from './parser.js';
 import { listen, speak } from './voice.js';
 
@@ -34,14 +35,18 @@ async function hasSarvam() {
   } catch { sarvamOn = false; }
   return sarvamOn;
 }
+let voiceList = [];
 function voicesReady() {
   const synth = window.speechSynthesis;
   if (!synth) return Promise.resolve([]);
   const v = synth.getVoices();
-  if (v.length) return Promise.resolve(v);
+  if (v.length) { voiceList = v; return Promise.resolve(v); }
+  // Android Chrome loads voices slowly and sometimes never fires 'voiceschanged': poll for up to 2.5 s.
   return new Promise((res) => {
-    const t = setTimeout(() => res(synth.getVoices()), 800);
-    synth.addEventListener('voiceschanged', () => { clearTimeout(t); res(synth.getVoices()); }, { once: true });
+    let n = 0;
+    const done = () => { clearInterval(poll); voiceList = synth.getVoices(); res(voiceList); };
+    const poll = setInterval(() => { if (synth.getVoices().length || ++n >= 10) done(); }, 250);
+    synth.addEventListener('voiceschanged', done, { once: true });
   });
 }
 // Speak only clean text, always in the asked language:
@@ -52,24 +57,70 @@ async function hasLocalVoice(lang) {
   const want = lang.slice(0, 2).toLowerCase();
   return (await voicesReady()).some((v) => String(v.lang).toLowerCase().replace('_', '-').startsWith(want));
 }
-let onlineAudio = null;
+// One audio element for the whole app, "unlocked" on the first tap so Android lets it play later.
+const voiceAudio = new Audio();
+voiceAudio.preload = 'auto';
+const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+const voiceInfo = { engine: '-', unlocked: false, lastError: '' };
+function unlockVoice() {
+  if (voiceInfo.unlocked) return;
+  voiceInfo.unlocked = true;
+  try {
+    const s = window.speechSynthesis;
+    if (s) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; s.speak(u); }
+  } catch { /* ignore */ }
+  try { voiceAudio.src = SILENT_WAV; Promise.resolve(voiceAudio.play()).catch(() => {}); } catch { /* ignore */ }
+  voicesReady();
+}
+document.addEventListener('pointerdown', unlockVoice, { capture: true });
+document.addEventListener('keydown', unlockVoice, { capture: true });
+
 function onlineSay(text, lang) {
   return new Promise((done) => {
-    try { onlineAudio?.pause(); } catch { /* ignore */ }
-    const a = new Audio(`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang.slice(0, 2)}&q=${encodeURIComponent(text.slice(0, 190))}`);
-    onlineAudio = a;
-    const t = setTimeout(done, 9000);
-    const end = () => { clearTimeout(t); done(); };
-    a.onended = end; a.onerror = end;
-    Promise.resolve(a.play()).catch(end);
+    const a = voiceAudio;
+    try { a.pause(); } catch { /* ignore */ }
+    const t = setTimeout(() => end(), 9000);
+    function end() { clearTimeout(t); a.onended = null; a.onerror = null; done(); }
+    a.onended = end;
+    a.onerror = () => { voiceInfo.lastError = 'online voice refused'; end(); };
+    a.src = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang.slice(0, 2)}&q=${encodeURIComponent(text.slice(0, 190))}`;
+    Promise.resolve(a.play()).catch((e) => { voiceInfo.lastError = `online voice blocked: ${e?.name || e}`; end(); });
+  });
+}
+
+// Android-safe device voice: never cancel-and-speak in the same instant (Android Chrome silently drops it),
+// and report false if speech didn't actually start, so talk() can switch to the online voice.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function deviceSpeak(text, lang) {
+  const synth = window.speechSynthesis;
+  if (!synth || !window.SpeechSynthesisUtterance) return false;
+  const voices = await voicesReady();
+  const norm = (v) => String(v.lang).toLowerCase().replace('_', '-');
+  const want = lang.toLowerCase();
+  const voice = voices.find((v) => norm(v) === want) || voices.find((v) => norm(v).startsWith(want.slice(0, 2)));
+  if (!voice) return false;
+  if (synth.speaking || synth.pending) { try { synth.cancel(); } catch { /* ignore */ } await sleep(200); }
+  return new Promise((res) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice; u.lang = voice.lang; u.rate = 0.95; u.volume = 1;
+    let started = false; let finished = false;
+    const fin = (ok) => { if (finished) return; finished = true; clearTimeout(watch); clearTimeout(cap); res(ok); };
+    u.onstart = () => { started = true; };
+    u.onend = () => fin(true);
+    u.onerror = (e) => { voiceInfo.lastError = `device voice: ${e?.error || 'error'}`; fin(started); };
+    // Didn't start within 1.5 s -> treat as dropped
+    const watch = setTimeout(() => { if (!started && !synth.speaking) { try { synth.cancel(); } catch { /* ignore */ } voiceInfo.lastError = 'device voice did not start'; fin(false); } }, 1500);
+    const cap = setTimeout(() => fin(true), Math.max(4000, text.length * 120) + 3000);
+    try { synth.speak(u); synth.resume?.(); } catch { fin(false); }
   });
 }
 async function talk(text, lang) {
   const clean = speakable(text);
   if (!clean) return;
   try {
-    if ((await hasSarvam()) || (await hasLocalVoice(lang))) { await speak(clean, { lang }); return; }
-    if (navigator.onLine !== false) await onlineSay(clean, lang);
+    if (await hasSarvam()) { voiceInfo.engine = 'Sarvam'; await speak(clean, { lang }); return; }
+    if (await deviceSpeak(clean, lang)) { voiceInfo.engine = 'phone voice'; return; }
+    if (navigator.onLine !== false) { voiceInfo.engine = 'online voice'; await onlineSay(clean, lang); }
   } catch { /* the words are on screen */ }
 }
 
@@ -125,7 +176,7 @@ carousel.addEventListener('pointerdown', () => clearInterval(slideTimer)); // us
 //   POST ./api/otp/send   {phone}        -> {ok:true} or {ok:true, demo:true, code:'123456'} when no SMS key
 //   POST ./api/otp/verify {phone, code}  -> {ok:true} | {ok:false, error}
 // If there is no server (e.g. GitHub Pages), the app falls back to an on-device demo code.
-const otp = { phone: '', localCode: null, resendTimer: null };
+const otp = { phone: '', localCode: null, resendTimer: null, server: null };
 
 async function api(path, body) {
   try {
@@ -218,7 +269,7 @@ $('otp-form').addEventListener('submit', async (e) => {
     ok = c === otp.localCode;
   } else {
     const r = await api('./api/otp/verify', { phone: '+91' + otp.phone, code: c });
-    if (r) { ok = !!r.data.ok; if (r.data.error) err = r.data.error; }
+    if (r) { ok = !!r.data.ok; if (r.data.error) err = r.data.error; if (ok) otp.server = r.data; }
     else err = 'No connection. Try again.';
   }
   $('verify-otp').disabled = false;
@@ -234,10 +285,31 @@ $('otp-form').addEventListener('submit', async (e) => {
   try {
     const prev = await getSettings();
     const phone = '+91' + otp.phone;
-    // A different number on this phone = a different rider: start their profile fresh
-    const fresh = prev.phone && prev.phone !== phone
+    const switched = Boolean(prev.phone && prev.phone !== phone);
+    // A different number on this phone = a different rider: send the previous rider's entries to
+    // their own account, then wipe this phone so nothing mixes into the new account.
+    if (switched) await logout({ keepData: false });
+    const fresh = switched
       ? { name: '', age: '', lang: '', contacts: [], vehicleNo: '', insurance: {}, contactName: '', contactPhone: '' } : {};
     await saveSettings({ ...fresh, phone, verified: true, loginAt: new Date().toISOString() });
+    const srv = otp.server;
+    if (srv?.token) {
+      // Returning rider on a new phone: bring back their saved profile from the server
+      const p = srv.profile || {};
+      const back = {};
+      if (p.name) back.name = p.name;
+      if (p.age != null) back.age = p.age;
+      if (p.lang) back.lang = p.lang;
+      if (p.vehicleNo) back.vehicleNo = p.vehicleNo;
+      if (p.insurance && Object.keys(p.insurance).length) back.insurance = p.insurance;
+      if (Array.isArray(p.contacts) && p.contacts.length) {
+        back.contacts = p.contacts; back.contactName = p.contacts[0].name; back.contactPhone = p.contacts[0].phone;
+      }
+      if (Object.keys(back).length) await saveSettings(back);
+      setToken(srv.token); // starts syncing: pulls this rider's entries from the server
+      syncNow().then((r) => { if (r?.pulled && $('home').classList.contains('active')) { refreshToday(); refreshWeek(); } });
+    }
+    otp.server = null;
   } catch { /* storage unavailable */ }
   toast('Logged in ✓');
   goNext();
@@ -454,7 +526,7 @@ async function listenForAnswer() {
     orb.classList.remove('listening');
     if (err?.code !== 'aborted') {
       setStatus(pfMsg(0));
-      const m = { permission: 2, 'no-mic': 2, offline: 3, 'no-speech': 4 }[err?.code];
+      const m = { permission: 2, 'no-mic': 2, offline: 3, 'no-speech': 4, unsupported: 5 }[err?.code];
       $('pf-err').textContent = m ? pfMsg(m) : pfMsg(0);
     }
   } finally {
@@ -564,6 +636,7 @@ $('pf-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.pr
 
 async function finishProfile() {
   try { await saveSettings({ lang: pf.lang, name: pf.name, age: Number(pf.age) }); } catch { /* storage unavailable */ }
+  pushProfile(); // to the server (quietly skipped offline / without a backend)
   $('done-title').textContent = `${ui(6)}, ${pf.name}!`;
   const card = $('done-card');
   card.innerHTML = '';
@@ -696,6 +769,7 @@ async function saveSafety() {
       contactName: contacts[0].name, contactPhone: contacts[0].phone, // used by SOS
     });
   } catch { /* storage unavailable */ }
+  pushProfile();
   toast(`${sf('saved')} ✓`);
   await talk(sf('saved'), pf.lang);
   startHome();
@@ -788,16 +862,16 @@ $('sf-back').addEventListener('click', () => {
 // ---------- Profile: every line in the chosen language ----------
 // [try again, didn't catch language, mic blocked, no internet, didn't hear]
 const PF_MSG = {
-  'en-IN': ['Tap the mic to try again', 'Didn’t catch the language. Tap one below', 'Allow the microphone to speak', 'No internet. Type your answer', 'Didn’t hear you. Tap the mic and speak'],
-  'hi-IN': ['फिर से बोलने के लिए माइक दबाइए', 'भाषा समझ नहीं आई। नीचे से चुनिए', 'बोलने के लिए माइक की अनुमति दीजिए', 'इंटरनेट नहीं है। जवाब लिखिए', 'आवाज़ नहीं आई। माइक दबाकर बोलिए'],
-  'mr-IN': ['पुन्हा बोलण्यासाठी माइक दाबा', 'भाषा समजली नाही। खाली निवडा', 'बोलण्यासाठी माइकला परवानगी द्या', 'इंटरनेट नाही। उत्तर टाइप करा', 'आवाज ऐकू आला नाही। माइक दाबून बोला'],
-  'bn-IN': ['আবার বলতে মাইক টিপুন', 'ভাষা বোঝা যায়নি। নিচে থেকে বেছে নিন', 'বলার জন্য মাইকের অনুমতি দিন', 'ইন্টারনেট নেই। উত্তর লিখুন', 'শুনতে পাইনি। মাইক টিপে বলুন'],
-  'ta-IN': ['மீண்டும் பேச மைக்கை அழுத்துங்கள்', 'மொழி புரியவில்லை. கீழே தேர்வு செய்யுங்கள்', 'பேச மைக் அனுமதி தாருங்கள்', 'இணையம் இல்லை. பதிலைத் தட்டச்சு செய்யுங்கள்', 'கேட்கவில்லை. மைக்கை அழுத்திப் பேசுங்கள்'],
-  'te-IN': ['మళ్ళీ మాట్లాడటానికి మైక్ నొక్కండి', 'భాష అర్థం కాలేదు. కింద ఎంచుకోండి', 'మాట్లాడటానికి మైక్ అనుమతి ఇవ్వండి', 'ఇంటర్నెట్ లేదు. సమాధానం టైప్ చేయండి', 'వినిపించలేదు. మైక్ నొక్కి మాట్లాడండి'],
-  'kn-IN': ['ಮತ್ತೆ ಮಾತನಾಡಲು ಮೈಕ್ ಒತ್ತಿ', 'ಭಾಷೆ ಅರ್ಥವಾಗಲಿಲ್ಲ. ಕೆಳಗೆ ಆಯ್ಕೆ ಮಾಡಿ', 'ಮಾತನಾಡಲು ಮೈಕ್ ಅನುಮತಿ ನೀಡಿ', 'ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ. ಉತ್ತರ ಟೈಪ್ ಮಾಡಿ', 'ಕೇಳಿಸಲಿಲ್ಲ. ಮೈಕ್ ಒತ್ತಿ ಮಾತನಾಡಿ'],
-  'ml-IN': ['വീണ്ടും സംസാരിക്കാൻ മൈക്ക് അമർത്തൂ', 'ഭാഷ മനസ്സിലായില്ല. താഴെ നിന്ന് തിരഞ്ഞെടുക്കൂ', 'സംസാരിക്കാൻ മൈക്കിന് അനുമതി നൽകൂ', 'ഇന്റർനെറ്റ് ഇല്ല. ഉത്തരം ടൈപ്പ് ചെയ്യൂ', 'കേട്ടില്ല. മൈക്ക് അമർത്തി സംസാരിക്കൂ'],
-  'gu-IN': ['ફરી બોલવા માટે માઇક દબાવો', 'ભાષા સમજાઈ નહીં. નીચેથી પસંદ કરો', 'બોલવા માટે માઇકની પરવાનગી આપો', 'ઇન્ટરનેટ નથી. જવાબ લખો', 'અવાજ સંભળાયો નહીં. માઇક દબાવીને બોલો'],
-  'pa-IN': ['ਦੁਬਾਰਾ ਬੋਲਣ ਲਈ ਮਾਈਕ ਦਬਾਓ', 'ਭਾਸ਼ਾ ਸਮਝ ਨਹੀਂ ਆਈ। ਹੇਠਾਂ ਚੁਣੋ', 'ਬੋਲਣ ਲਈ ਮਾਈਕ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ', 'ਇੰਟਰਨੈੱਟ ਨਹੀਂ ਹੈ। ਜਵਾਬ ਲਿਖੋ', 'ਆਵਾਜ਼ ਨਹੀਂ ਆਈ। ਮਾਈਕ ਦਬਾ ਕੇ ਬੋਲੋ'],
+  'en-IN': ['Tap the mic to try again', 'Didn’t catch the language. Tap one below', 'Allow the microphone to speak', 'No internet. Type your answer', 'Didn’t hear you. Tap the mic and speak', 'This browser can’t hear you. Open the link in Chrome'],
+  'hi-IN': ['फिर से बोलने के लिए माइक दबाइए', 'भाषा समझ नहीं आई। नीचे से चुनिए', 'बोलने के लिए माइक की अनुमति दीजिए', 'इंटरनेट नहीं है। जवाब लिखिए', 'आवाज़ नहीं आई। माइक दबाकर बोलिए', 'यह ब्राउज़र आवाज़ नहीं सुन सकता। लिंक Chrome में खोलें'],
+  'mr-IN': ['पुन्हा बोलण्यासाठी माइक दाबा', 'भाषा समजली नाही। खाली निवडा', 'बोलण्यासाठी माइकला परवानगी द्या', 'इंटरनेट नाही। उत्तर टाइप करा', 'आवाज ऐकू आला नाही। माइक दाबून बोला', 'हा ब्राउझर आवाज ऐकू शकत नाही. लिंक Chrome मध्ये उघडा'],
+  'bn-IN': ['আবার বলতে মাইক টিপুন', 'ভাষা বোঝা যায়নি। নিচে থেকে বেছে নিন', 'বলার জন্য মাইকের অনুমতি দিন', 'ইন্টারনেট নেই। উত্তর লিখুন', 'শুনতে পাইনি। মাইক টিপে বলুন', 'এই ব্রাউজার আপনার কথা শুনতে পারে না। লিংকটি Chrome-এ খুলুন'],
+  'ta-IN': ['மீண்டும் பேச மைக்கை அழுத்துங்கள்', 'மொழி புரியவில்லை. கீழே தேர்வு செய்யுங்கள்', 'பேச மைக் அனுமதி தாருங்கள்', 'இணையம் இல்லை. பதிலைத் தட்டச்சு செய்யுங்கள்', 'கேட்கவில்லை. மைக்கை அழுத்திப் பேசுங்கள்', 'இந்த உலாவியால் உங்கள் குரலைக் கேட்க முடியாது. இணைப்பை Chrome-இல் திறக்கவும்'],
+  'te-IN': ['మళ్ళీ మాట్లాడటానికి మైక్ నొక్కండి', 'భాష అర్థం కాలేదు. కింద ఎంచుకోండి', 'మాట్లాడటానికి మైక్ అనుమతి ఇవ్వండి', 'ఇంటర్నెట్ లేదు. సమాధానం టైప్ చేయండి', 'వినిపించలేదు. మైక్ నొక్కి మాట్లాడండి', 'ఈ బ్రౌజర్ మీ మాట వినలేదు. లింక్‌ను Chromeలో తెరవండి'],
+  'kn-IN': ['ಮತ್ತೆ ಮಾತನಾಡಲು ಮೈಕ್ ಒತ್ತಿ', 'ಭಾಷೆ ಅರ್ಥವಾಗಲಿಲ್ಲ. ಕೆಳಗೆ ಆಯ್ಕೆ ಮಾಡಿ', 'ಮಾತನಾಡಲು ಮೈಕ್ ಅನುಮತಿ ನೀಡಿ', 'ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ. ಉತ್ತರ ಟೈಪ್ ಮಾಡಿ', 'ಕೇಳಿಸಲಿಲ್ಲ. ಮೈಕ್ ಒತ್ತಿ ಮಾತನಾಡಿ', 'ಈ ಬ್ರೌಸರ್ ನಿಮ್ಮ ಧ್ವನಿಯನ್ನು ಕೇಳಲಾಗದು. ಲಿಂಕ್ ಅನ್ನು Chrome ನಲ್ಲಿ ತೆರೆಯಿರಿ'],
+  'ml-IN': ['വീണ്ടും സംസാരിക്കാൻ മൈക്ക് അമർത്തൂ', 'ഭാഷ മനസ്സിലായില്ല. താഴെ നിന്ന് തിരഞ്ഞെടുക്കൂ', 'സംസാരിക്കാൻ മൈക്കിന് അനുമതി നൽകൂ', 'ഇന്റർനെറ്റ് ഇല്ല. ഉത്തരം ടൈപ്പ് ചെയ്യൂ', 'കേട്ടില്ല. മൈക്ക് അമർത്തി സംസാരിക്കൂ', 'ഈ ബ്രൗസറിന് നിങ്ങളുടെ ശബ്ദം കേൾക്കാനാവില്ല. ലിങ്ക് Chrome-ൽ തുറക്കൂ'],
+  'gu-IN': ['ફરી બોલવા માટે માઇક દબાવો', 'ભાષા સમજાઈ નહીં. નીચેથી પસંદ કરો', 'બોલવા માટે માઇકની પરવાનગી આપો', 'ઇન્ટરનેટ નથી. જવાબ લખો', 'અવાજ સંભળાયો નહીં. માઇક દબાવીને બોલો', 'આ બ્રાઉઝર તમારો અવાજ સાંભળી શકતું નથી. લિંક Chrome માં ખોલો'],
+  'pa-IN': ['ਦੁਬਾਰਾ ਬੋਲਣ ਲਈ ਮਾਈਕ ਦਬਾਓ', 'ਭਾਸ਼ਾ ਸਮਝ ਨਹੀਂ ਆਈ। ਹੇਠਾਂ ਚੁਣੋ', 'ਬੋਲਣ ਲਈ ਮਾਈਕ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ', 'ਇੰਟਰਨੈੱਟ ਨਹੀਂ ਹੈ। ਜਵਾਬ ਲਿਖੋ', 'ਆਵਾਜ਼ ਨਹੀਂ ਆਈ। ਮਾਈਕ ਦਬਾ ਕੇ ਬੋਲੋ', 'ਇਹ ਬ੍ਰਾਊਜ਼ਰ ਤੁਹਾਡੀ ਆਵਾਜ਼ ਨਹੀਂ ਸੁਣ ਸਕਦਾ। ਲਿੰਕ Chrome ਵਿੱਚ ਖੋਲ੍ਹੋ'],
 };
 const pfMsg = (i) => (PF_MSG[pf.lang] || PF_MSG['en-IN'])[i];
 
@@ -876,6 +950,7 @@ async function refreshToday() {
 
 async function saveEntry(entry, heard) {
   try { await addEntry({ ...entry, text: heard || '' }); } catch { return; }
+  syncNow();
   $('hm-ask').hidden = true; $('hm-amt').value = '';
   await refreshToday(); refreshWeek();
   await talk(hT(entry.type === 'earning' ? 8 : 9, { a: sayAmt(entry.amount) }), pf.lang);
@@ -908,7 +983,7 @@ $('hm-mic').addEventListener('click', async () => {
     if (num) askWhich(+num[0]); else { $('hm-heard').textContent = hT(10); talk(hT(10), pf.lang); }
   } catch (err) {
     if (err?.code !== 'aborted') {
-      const m = { permission: 2, 'no-mic': 2, offline: 3, 'no-speech': 4 }[err?.code];
+      const m = { permission: 2, 'no-mic': 2, offline: 3, 'no-speech': 4, unsupported: 5 }[err?.code];
       $('hm-heard').textContent = pfMsg(m ?? 0);
     }
   } finally {
@@ -970,6 +1045,10 @@ async function sendSos() {
   const c = await here();
   const where = c ? `https://maps.google.com/?q=${c.latitude.toFixed(5)},${c.longitude.toFixed(5)}` : '(location unavailable)';
   const msg = `SOS from ${s.name || 'a Veloce rider'}. I need help. My location: ${where}` + (s.vehicleNo ? ` Vehicle: ${s.vehicleNo}` : '');
+  if (getToken()) {
+    const r = await serverSos({ lat: c?.latitude ?? null, lng: c?.longitude ?? null });
+    if (r.sent) { toast(sosSent()); talk(sosSent(), pf.lang); return; }
+  }
   // Opens the SMS app with the message and both contacts filled in; the rider taps Send.
   window.location.href = `sms:${nums.join(',')}?&body=${encodeURIComponent(msg)}`;
 }
@@ -978,19 +1057,7 @@ async function sendSos() {
 const pad2 = (n) => String(n).padStart(2, '0');
 const dayKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 async function entriesSince(days) {
-  try { await getToday(); } catch { return []; } // makes sure storage.js created the database first
-  const from = dayKey(new Date(Date.now() - (days - 1) * 864e5));
-  return new Promise((res) => {
-    const r = indexedDB.open('veloce');
-    r.onerror = () => res([]);
-    r.onsuccess = () => {
-      const db = r.result;
-      if (!db.objectStoreNames.contains('entries')) { db.close(); return res([]); }
-      const q = db.transaction('entries').objectStore('entries').index('day').getAll(IDBKeyRange.lowerBound(from));
-      q.onsuccess = () => { db.close(); res(q.result || []); };
-      q.onerror = () => { db.close(); res([]); };
-    };
-  });
+  try { return await getRange(days); } catch { return []; }
 }
 async function refreshWeek() {
   const rows = await entriesSince(7);
@@ -1036,6 +1103,7 @@ async function renderReceipt() {
     tb.append(tr);
   }
   if (!days.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 5; td.textContent = '-'; tr.append(td); tb.append(tr); }
+  delete $('rc-paper').dataset.link;
   rcText = `Veloce income statement\n${s.name || ''} ${s.phone || ''}\n${from} to ${to}\nEarned ${inr(tot.e)}, spent ${inr(tot.s)}, net ${inr(tot.e - tot.s)} over ${tot.t} trips.`;
 }
 document.querySelectorAll('.rc-tab').forEach((b) => b.addEventListener('click', () => {
@@ -1045,7 +1113,14 @@ document.querySelectorAll('.rc-tab').forEach((b) => b.addEventListener('click', 
 $('hm-rcpt').addEventListener('click', openReceipt);
 $('rc-back').addEventListener('click', startHome);
 $('rc-share').addEventListener('click', async () => {
-  if (navigator.share) { try { await navigator.share({ title: 'Veloce income statement', text: rcText }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
+  let text = rcText;
+  const link = getToken() ? await makeReceipt(rcDays) : null;
+  if (link?.url) {
+    text += `\nVerify: ${link.url}`;
+    const p = $('rc-paper').querySelector('.rc-note');
+    if (p && !p.dataset.link) { p.dataset.link = '1'; p.append(document.createElement('br'), `Verify online: ${link.url}`); }
+  }
+  if (navigator.share) { try { await navigator.share({ title: 'Veloce income statement', text }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
   window.print(); // fallback: print or "Save as PDF"
 });
 
@@ -1065,3 +1140,83 @@ $('hm-veh').addEventListener('click', async () => { sfFromHome = true; await sta
 
 // Tap "Hi, Ravi" on home to edit language, name and age
 $('hm-hi').addEventListener('click', () => startProfile({ ...hm.s, fromHome: true }));
+
+// =================== Voice reliability helpers ===================
+// WhatsApp / Instagram / Facebook / Gmail open links in a built-in browser that can't listen.
+const IN_APP = /; wv\)|FBAN|FBAV|Instagram|Line\/|WhatsApp|GSA\//i.test(navigator.userAgent);
+const CAN_LISTEN = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+if (IN_APP || !CAN_LISTEN) {
+  const bar = document.createElement('div');
+  bar.className = 'inapp-bar';
+  bar.setAttribute('role', 'alert');
+  bar.textContent = 'For voice, open this link in Chrome (⋮ → Open in Chrome) · आवाज़ के लिए यह लिंक Chrome में खोलें';
+  const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Close');
+  x.addEventListener('click', () => bar.remove());
+  bar.append(x); $('app').append(bar);
+}
+
+// Hidden voice check: tap the Veloce logo 5 times quickly.
+let logoTaps = 0; let logoTimer = null;
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#brand-pos, .sf-mark')) return;
+  logoTaps += 1; clearTimeout(logoTimer); logoTimer = setTimeout(() => { logoTaps = 0; }, 2000);
+  if (logoTaps >= 5) { logoTaps = 0; openVoiceCheck(); }
+});
+
+async function openVoiceCheck() {
+  document.getElementById('vc')?.remove();
+  const box = document.createElement('div');
+  box.id = 'vc'; box.className = 'vc';
+  box.innerHTML = '<div class="vc-card"><h3>Voice check</h3><dl id="vc-list"></dl>' +
+    '<div class="vc-btns"><button type="button" data-t="speak">Test speaking</button><button type="button" data-t="listen">Test listening</button>' +
+    '<button type="button" data-t="online">Test online voice</button></div><p id="vc-out" aria-live="polite"></p>' +
+    '<button type="button" class="vc-close">Close</button></div>';
+  $('app').append(box);
+  const out = box.querySelector('#vc-out');
+  const lang = pf.lang || 'en-IN';
+  const rows = async () => {
+    const voices = await voicesReady();
+    const mine = voices.filter((v) => String(v.lang).toLowerCase().replace('_', '-').startsWith(lang.slice(0, 2).toLowerCase()));
+    let mic = 'unknown';
+    try { mic = (await navigator.permissions.query({ name: 'microphone' })).state; } catch { /* not supported */ }
+    const data = [
+      ['Language', `${LANGS[lang] || lang} (${lang})`],
+      ['Browser', IN_APP ? 'In-app browser ✗ (open in Chrome)' : (/Chrome\//.test(navigator.userAgent) ? 'Chrome ✓' : 'Other')],
+      ['Can listen', CAN_LISTEN ? 'Yes ✓' : 'No ✗'],
+      ['Microphone', mic === 'granted' ? 'Allowed ✓' : mic === 'denied' ? 'Blocked ✗ (🔒 → Permissions → Microphone)' : mic],
+      ['Phone voices', `${voices.length} total, ${mine.length} for this language${mine.length ? ' ✓' : ' (will use online voice)'}`],
+      ['Sarvam server voice', (await hasSarvam()) ? 'On ✓' : 'Off'],
+      ['Online', navigator.onLine ? 'Yes ✓' : 'No ✗'],
+      ['Voice unlocked', voiceInfo.unlocked ? 'Yes ✓' : 'No (tap anywhere)'],
+      ['Last voice used', voiceInfo.engine],
+      ['Last problem', voiceInfo.lastError || 'none'],
+    ];
+    const dl = box.querySelector('#vc-list'); dl.innerHTML = '';
+    for (const [k, v] of data) { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; dl.append(dt, dd); }
+  };
+  await rows();
+  const SAMPLE = { 'en-IN': 'Hello, Veloce voice is working', 'hi-IN': 'नमस्ते, वेलोचे की आवाज़ काम कर रही है', 'ml-IN': 'നമസ്കാരം, ശബ്ദം പ്രവർത്തിക്കുന്നു', 'ta-IN': 'வணக்கம், குரல் வேலை செய்கிறது', 'te-IN': 'నమస్తే, వాయిస్ పనిచేస్తోంది', 'kn-IN': 'ನಮಸ್ಕಾರ, ಧ್ವನಿ ಕೆಲಸ ಮಾಡುತ್ತಿದೆ', 'bn-IN': 'নমস্কার, ভয়েস কাজ করছে', 'mr-IN': 'नमस्कार, आवाज काम करत आहे', 'gu-IN': 'નમસ્તે, અવાજ કામ કરે છે', 'pa-IN': 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਆਵਾਜ਼ ਕੰਮ ਕਰ ਰਹੀ ਹੈ' };
+  box.addEventListener('click', async (e) => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.classList.contains('vc-close')) { box.remove(); return; }
+    out.textContent = '…';
+    voiceInfo.lastError = '';
+    if (t.dataset.t === 'speak') { await talk(SAMPLE[lang] || SAMPLE['en-IN'], lang); out.textContent = `Spoke with: ${voiceInfo.engine}${voiceInfo.lastError ? ' · ' + voiceInfo.lastError : ''}. Did you hear it?`; }
+    if (t.dataset.t === 'online') { await onlineSay(SAMPLE[lang] || SAMPLE['en-IN'], lang); out.textContent = voiceInfo.lastError || 'Online voice played. Did you hear it?'; }
+    if (t.dataset.t === 'listen') {
+      out.textContent = 'Speak now…';
+      try { out.textContent = `Heard: “${await listen({ lang })}” ✓`; } catch (err) { out.textContent = `Listening failed: ${err?.code || err?.message || err}`; }
+    }
+    rows();
+  });
+}
+
+// SOS sent by the server
+const SOS_SENT = {
+  'en-IN': 'Your family has been alerted', 'hi-IN': 'आपके परिवार को सूचना भेज दी गई', 'mr-IN': 'तुमच्या कुटुंबाला सूचना पाठवली',
+  'bn-IN': 'আপনার পরিবারকে জানানো হয়েছে', 'ta-IN': 'உங்கள் குடும்பத்திற்கு தகவல் அனுப்பப்பட்டது', 'te-IN': 'మీ కుటుంబానికి సమాచారం పంపబడింది',
+  'kn-IN': 'ನಿಮ್ಮ ಕುಟುಂಬಕ್ಕೆ ಮಾಹಿತಿ ಕಳುಹಿಸಲಾಗಿದೆ', 'ml-IN': 'നിങ്ങളുടെ കുടുംബത്തെ അറിയിച്ചു', 'gu-IN': 'તમારા પરિવારને જાણ કરવામાં આવી', 'pa-IN': 'ਤੁਹਾਡੇ ਪਰਿਵਾਰ ਨੂੰ ਸੂਚਨਾ ਭੇਜ ਦਿੱਤੀ ਗਈ',
+};
+const sosSent = () => SOS_SENT[pf.lang] || SOS_SENT['en-IN'];
+// When a sync brings entries from the server (e.g. first login on a new phone), refresh the home numbers.
+setInterval(() => { if (getToken() && document.getElementById('home')?.classList.contains('active')) { refreshToday(); refreshWeek(); } }, 30000);

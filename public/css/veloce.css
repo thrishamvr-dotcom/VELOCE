@@ -519,3 +519,18 @@ body, button, input, .lang { font-family: var(--font); }
 #hm-hi { cursor: pointer; }
 #hm-hi::after { content: ''; display: inline-block; width: 18px; height: 18px; margin-left: 8px; vertical-align: middle;
   background: no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111318' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'/%3E%3C/svg%3E"); }
+
+/* ===== Voice reliability: in-app browser bar + hidden voice check ===== */
+.inapp-bar { position: absolute; left: 10px; right: 10px; top: max(10px, env(safe-area-inset-top)); z-index: 60; display: flex; gap: 10px; align-items: center;
+  background: #111318; color: #fff; border-radius: 14px; padding: 12px 14px; font-size: 14px; font-weight: 700; line-height: 1.35; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.inapp-bar button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 10px; background: rgba(255,255,255,.15); color: #fff; font-size: 20px; }
+.vc { position: absolute; inset: 0; z-index: 70; background: rgba(17,19,24,.55); display: flex; align-items: flex-end; }
+.vc-card { width: 100%; max-height: 90%; overflow-y: auto; background: #fff; border-radius: 22px 22px 0 0; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); color: #111318; font-family: var(--font); }
+.vc-card h3 { margin: 0 0 10px; font-family: var(--head); font-stretch: 75%; font-size: 28px; font-weight: 800; }
+.vc-card dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 0 14px; font-size: 14px; }
+.vc-card dt { font-weight: 800; } .vc-card dd { margin: 0; }
+.vc-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vc-btns button, .vc-close { min-height: 48px; border: 0; border-radius: 14px; background: #111318; color: #fff; font-weight: 800; font-size: 15px; font-family: inherit; }
+.vc-btns button:last-child { grid-column: span 2; background: #2F6BD8; }
+.vc-close { width: 100%; margin-top: 10px; background: #F2F3F7; color: #111318; }
+#vc-out { min-height: 22px; margin: 12px 0 0; font-weight: 700; font-size: 15px; }
