@@ -1224,6 +1224,18 @@ async function startHome() {
   $('hm-amt').placeholder = '₹';
   show('home');
   renderVehicle();
+  const callBtn = $('hm-call');
+  if (callBtn) {
+    const p = hm.s.contacts?.[0]?.phone || hm.s.contactPhone || '';
+    const name = hm.s.contacts?.[0]?.name || hm.s.contactName || '';
+    if (p) {
+      callBtn.href = `tel:${p.replace(/[^\d+]/g, '')}`;
+      callBtn.textContent = name ? `📞 ${name}` : `📞 ${p}`;
+    } else {
+      callBtn.href = 'tel:112';
+      callBtn.textContent = hT(26);
+    }
+  }
   await refreshToday();
   refreshWeek();
 
@@ -1328,34 +1340,221 @@ $('hm-add-s').addEventListener('click', () => manualAdd('expense'));
 // Tap the big number to type an entry without voice
 $('hm-net').addEventListener('click', () => askWhich(''));
 
-// ---------- 2. SOS ----------
-let sosHold = null; let sosTick = null;
+// ---------- 2. SOS: Interactive Safety Check (Are you okay? -> Cancel or Call Emergency Contact) ----------
+const SOS_I18N = {
+  'en-IN': {
+    q: 'Are you okay? Are you okay?',
+    sub: 'Say "I am okay" to stop, or "help / accident" to call',
+    stopped: 'Glad you are okay. SOS cancelled.',
+    calling: 'Calling your emergency contact now...',
+    btnOk: "I'm okay (Stop SOS)",
+    btnCall: 'Call Emergency Contact',
+    posRegex: /ok|okay|fine|all good|no problem|safe|cancel|stop|i am okay|i['’]?m okay|i am fine/i,
+    negRegex: /accident|crash|crashed|fell|fall|help|hurt|injured|bleed|bleeding|emergency|hospital|ambulance/i,
+  },
+  'ml-IN': {
+    q: 'സുഖമാണോ? കുഴപ്പമൊന്നുമില്ലല്ലോ?',
+    sub: '"കുഴപ്പമില്ല" എന്ന് പറഞ്ഞാൽ നിർത്തും, അല്ലെങ്കിൽ അടിയന്തര കോൺടാക്റ്റിലേക്ക് വിളിക്കും',
+    stopped: 'ശരി, SOS റദ്ദാക്കി. നിങ്ങൾ സുരക്ഷിതനാണെന്ന് അറിഞ്ഞതിൽ സന്തോഷം.',
+    calling: 'അടിയന്തര കോൺടാക്റ്റിലേക്ക് വിളിക്കുന്നു...',
+    btnOk: 'കുഴപ്പമില്ല (SOS നിർത്തുക)',
+    btnCall: 'ഇപ്പോൾ തന്നെ വിളിക്കുക',
+    posRegex: /കുഴപ്പമില്ല|സുഖം|സുഖമാണ്|ഓക്കേ|സാരമില്ല|ശരി|വേണ്ട|നിർത്തുക|സുരക്ഷിത|നല്ലത്|ഫൈൻ|ഓക്കെ|ഒന്നുമില്ല/iu,
+    negRegex: /ആക്സിഡന്റ്|ഇടിച്ചു|വീണു|രക്ഷിക്കൂ|സഹായം|അപകടം|ആശുപത്രി|വയ്യ|പരിക്ക്|പോലീസ്|അടിയന്തരം/iu,
+  },
+  'hi-IN': {
+    q: 'क्या आप ठीक हैं? क्या कोई परेशानी है?',
+    sub: '"सब ठीक है" बोलें रोकने के लिए, या "मदद" बोलें कॉल करने के लिए',
+    stopped: 'ठीक है, SOS रद्द कर दिया गया।',
+    calling: 'इमरजेंसी संपर्क को कॉल किया जा रहा है...',
+    btnOk: 'सब ठीक है (SOS रोकें)',
+    btnCall: 'अभी कॉल करें',
+    posRegex: /ठीक|कोई बात नहीं|कैंसिल|रोक|सुरक्षित|सब ठीक|हाँ ठीक/iu,
+    negRegex: /एक्सीडेंट|मदद|बचाओ|गिर|टक्कर|चोट|अस्पताल|दर्द/iu,
+  },
+  'ta-IN': {
+    q: 'நீங்கள் நலமாக உள்ளீர்களா? பிரச்சனை ஏதும் இல்லையா?',
+    sub: '"நலமாக உள்ளேன்" என்றால் நிற்கும், அல்லது அவசர தொடர்புக்கு அழைக்கும்',
+    stopped: 'சரி, SOS ரத்து செய்யப்பட்டது. பாதுகாப்பாக இருங்கள்.',
+    calling: 'அவசர தொடர்புக்கு அழைக்கப்படுகிறது...',
+    btnOk: 'நலமாக உள்ளேன் (SOS நிறுத்து)',
+    btnCall: 'உடனே அழைக்கவும்',
+    posRegex: /நலம்|சரி|ஒன்றுமில்லை|ரத்து|பிரச்சனை இல்லை|நன்றாக/iu,
+    negRegex: /விபத்து|உதவி|காப்பாற்றுங்கள்|காயம்|மோதி|மருத்துவமனை/iu,
+  },
+  'te-IN': {
+    q: 'మీరు బాగున్నారా? ఏమైనా సమస్యా?',
+    sub: '"బాగున్నాను" అంటే ఆగుతుంది, లేదా అత్యవసర కాంటాక్ట్‌కు కాల్ చేస్తుంది',
+    stopped: 'సరే, SOS రద్దు చేయబడింది.',
+    calling: 'అత్యవసర కాంటాక్ట్‌కు కాల్ చేస్తున్నాం...',
+    btnOk: 'బాగున్నాను (SOS ఆపు)',
+    btnCall: 'వెంటనే కాల్ చేయండి',
+    posRegex: /బాగున్నా|సరే|రద్దు|పర్వాలేదు|ఏమీ లేదు/iu,
+    negRegex: /ప్రమాదం|సహాయం|కాపాడండి|గాయం|ఆసుపత్రి/iu,
+  },
+  'kn-IN': {
+    q: 'ನೀವು ಆರಾಮವಾಗಿದ್ದೀರಾ? ಏನಾದರೂ ತೊಂದರೆಯಾಗಿದೆಯೇ?',
+    sub: '"ಆರಾಮವಾಗಿದ್ದೇನೆ" ಎಂದರೆ ನಿಲ್ಲುತ್ತದೆ, ಇಲ್ಲವೇ ತುರ್ತು ಸಂಪರ್ಕಕ್ಕೆ ಕರೆ ಮಾಡುತ್ತದೆ',
+    stopped: 'ಸರಿ, SOS ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ.',
+    calling: 'ತುರ್ತು ಸಂಪರ್ಕಕ್ಕೆ ಕರೆ ಮಾಡಲಾಗುತ್ತಿದೆ...',
+    btnOk: 'ಆರಾಮವಾಗಿದ್ದೇನೆ (SOS ನಿಲ್ಲಿಸಿ)',
+    btnCall: 'ಈಗಲೇ ಕರೆ ಮಾಡಿ',
+    posRegex: /ಆರಾಮ|ಸರಿ|ರದ್ದು|ತೊಂದರೆ ಇಲ್ಲ/iu,
+    negRegex: /ಅಪಘಾತ|ಸಹಾಯ|ಕಾಪಾಡಿ|ಗಾಯ|ಆಸ್ಪತ್ರೆ/iu,
+  },
+  'bn-IN': {
+    q: 'আপনি কি ঠিক আছেন? কোনো সমস্যা হয়েছে?',
+    sub: '"ঠিক আছি" বললে থামবে, নতুবা জরুরি নম্বরে কল হবে',
+    stopped: 'ঠিক আছে, SOS বাতিল করা হয়েছে।',
+    calling: 'জরুরি নম্বরে কল করা হচ্ছে...',
+    btnOk: 'ঠিক আছি (SOS থামান)',
+    btnCall: 'এখনই কল করুন',
+    posRegex: /ঠিক আছি|ঠিক|বাতিল|সমস্যা নেই/iu,
+    negRegex: /দুর্ঘটনা|সাহায্য|বাঁচাও|আঘাত|হাসপাতাল/iu,
+  },
+  'mr-IN': {
+    q: 'तुम्ही ठीक आहात का? काही अडचण आहे का?',
+    sub: '"ठीक आहे" म्हटल्यास थांबेल, नाहीतर आपत्कालीन संपर्काला कॉल जाईल',
+    stopped: 'ठीक आहे, SOS रद्द केले आहे.',
+    calling: 'आपत्कालीन संपर्काला कॉल करत आहे...',
+    btnOk: 'मी ठीक आहे (SOS थांबवा)',
+    btnCall: 'आत्ताच कॉल करा',
+    posRegex: /ठीक आहे|काही नाही|रद्द|ठीक/iu,
+    negRegex: /अपघात|मदत|वाचवा|जखम|दवाखाना/iu,
+  },
+  'gu-IN': {
+    q: 'શું તમે ઠીક છો? કોઈ તકલીફ છે?',
+    sub: '"હું ઠીક છું" બોલશો તો રોકાશે, નહીંતર ઇમરજન્સી સંપર્કને કૉલ કરશે',
+    stopped: 'ઠીક છે, SOS રદ કરવામાં આવ્યું છે.',
+    calling: 'ઇમરજન્સી સંપર્કને કૉલ કરી રહ્યા છીએ...',
+    btnOk: 'હું ઠીક છું (SOS રોકો)',
+    btnCall: 'હમણાં જ કૉલ કરો',
+    posRegex: /ઠીક|વાંધો નથી|રદ/iu,
+    negRegex: /અકસ્માત|મદદ|બચાવો|ઇજા|હોસ્પિટલ/iu,
+  },
+  'pa-IN': {
+    q: 'ਕੀ ਤੁਸੀਂ ਠੀਕ ਹੋ? ਕੋਈ ਪਰੇਸ਼ਾਨੀ ਤਾਂ ਨਹੀਂ?',
+    sub: '"ਮੈਂ ਠੀਕ ਹਾਂ" ਬੋਲੋ ਰੋਕਣ ਲਈ, ਜਾਂ ਐਮਰਜੈਂਸੀ ਕਾਲ ਕੀਤੀ ਜਾਵੇਗੀ',
+    stopped: 'ਠੀਕ ਹੈ, SOS ਰੱਦ ਕਰ ਦਿੱਤਾ ਗਿਆ।',
+    calling: 'ਐਮਰਜੈਂਸੀ ਸੰਪਰਕ ਨੂੰ ਕਾਲ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ...',
+    btnOk: 'ਮੈਂ ਠੀਕ ਹਾਂ (SOS ਰੋਕੋ)',
+    btnCall: 'ਹੁਣੇ ਕਾਲ ਕਰੋ',
+    posRegex: /ਠੀਕ|ਕੋਈ ਗੱਲ ਨਹੀਂ|ਰੱਦ/iu,
+    negRegex: /ਹਾਦਸਾ|ਮਦਦ|ਬਚਾਓ|ਸੱਟ|ਹਸਪਤਾਲ/iu,
+  },
+};
+
+let sosHold = null;
+let sosTick = null;
+let sosRecognition = null;
+let sosCancelled = false;
+
 const sosBtn = $('hm-sos');
-sosBtn.addEventListener('pointerdown', (e) => {
+sosBtn?.addEventListener('click', (e) => {
   e.preventDefault();
+  startSosCountdown();
+});
+sosBtn?.addEventListener('pointerdown', (e) => {
   sosBtn.classList.add('holding');
   if (navigator.vibrate) navigator.vibrate(60);
-  sosHold = setTimeout(() => { sosBtn.classList.remove('holding'); sendSos(); }, 3000);
+  sosHold = setTimeout(() => {
+    sosBtn.classList.remove('holding');
+    startSosCountdown();
+  }, 1000);
 });
-['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => sosBtn.addEventListener(ev, () => {
-  clearTimeout(sosHold); sosBtn.classList.remove('holding');
+['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => sosBtn?.addEventListener(ev, () => {
+  clearTimeout(sosHold);
+  sosBtn.classList.remove('holding');
 }));
-sosBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+sosBtn?.addEventListener('contextmenu', (e) => e.preventDefault());
 
-// Voice "help / bachao": 5-second countdown that can be cancelled
+function stopSosWithCancel(cfg, lang) {
+  sosCancelled = true;
+  clearInterval(sosTick);
+  if (sosRecognition) { try { sosRecognition.abort(); } catch {} sosRecognition = null; }
+  $('sos-over').hidden = true;
+  toast(cfg.stopped);
+  talk(cfg.stopped, lang);
+}
+
+async function triggerEmergencyCall(cfg, lang) {
+  sosCancelled = true;
+  clearInterval(sosTick);
+  if (sosRecognition) { try { sosRecognition.abort(); } catch {} sosRecognition = null; }
+  $('sos-over').hidden = true;
+  toast(cfg.calling);
+  await talk(cfg.calling, lang);
+  await sendSos();
+}
+
+$('sos-cancel')?.addEventListener('click', () => {
+  const lang = pf.lang || hm.s.lang || 'en-IN';
+  const cfg = SOS_I18N[lang] || SOS_I18N['en-IN'];
+  stopSosWithCancel(cfg, lang);
+});
+
+$('sos-call-now')?.addEventListener('click', () => {
+  const lang = pf.lang || hm.s.lang || 'en-IN';
+  const cfg = SOS_I18N[lang] || SOS_I18N['en-IN'];
+  triggerEmergencyCall(cfg, lang);
+});
+
+// Interactive Safety Countdown: "Are you okay?" in native language
 function startSosCountdown() {
+  sosCancelled = false;
+  const lang = pf.lang || hm.s.lang || 'en-IN';
+  const cfg = SOS_I18N[lang] || SOS_I18N['en-IN'];
   let n = 5;
-  $('sos-n').textContent = n; $('sos-msg').textContent = hT(13); $('sos-cancel').textContent = hT(15);
+
+  $('sos-n').textContent = n;
+  $('sos-q').textContent = cfg.q;
+  $('sos-sub').textContent = cfg.sub;
+  $('sos-cancel').textContent = cfg.btnOk;
+  $('sos-call-now').textContent = cfg.btnCall;
   $('sos-over').hidden = false;
-  talk(hT(14), pf.lang);
+
+  // Ask aloud in native language: "Are you okay? Are you okay?"
+  talk(cfg.q, lang);
+
+  // Start voice recognition to listen for positive/negative words
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) {
+    try {
+      if (sosRecognition) { try { sosRecognition.abort(); } catch {} }
+      sosRecognition = new SR();
+      sosRecognition.lang = lang;
+      sosRecognition.continuous = true;
+      sosRecognition.interimResults = true;
+      sosRecognition.onresult = (e) => {
+        if (sosCancelled) return;
+        const text = Array.from(e.results).map(r => r[0].transcript).join(' ').toLowerCase();
+        // If positive: cancel SOS immediately!
+        if (cfg.posRegex.test(text)) {
+          stopSosWithCancel(cfg, lang);
+          return;
+        }
+        // If negative / accident words: call immediately!
+        if (cfg.negRegex.test(text)) {
+          triggerEmergencyCall(cfg, lang);
+          return;
+        }
+      };
+      sosRecognition.start();
+    } catch { /* mic unavailable */ }
+  }
+
   clearInterval(sosTick);
   sosTick = setInterval(() => {
-    n -= 1; $('sos-n').textContent = n;
+    if (sosCancelled) { clearInterval(sosTick); return; }
+    n -= 1;
+    $('sos-n').textContent = n;
     if (navigator.vibrate) navigator.vibrate(120);
-    if (n <= 0) { clearInterval(sosTick); $('sos-over').hidden = true; sendSos(); }
+    if (n <= 0) {
+      clearInterval(sosTick);
+      triggerEmergencyCall(cfg, lang);
+    }
   }, 1000);
 }
-$('sos-cancel').addEventListener('click', () => { clearInterval(sosTick); $('sos-over').hidden = true; });
 
 function here() {
   return new Promise((res) => {
@@ -1363,20 +1562,27 @@ function here() {
     navigator.geolocation.getCurrentPosition((p) => res(p.coords), () => res(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
   });
 }
+
 async function sendSos() {
   const s = await getSettings().catch(() => ({}));
   const nums = (s.contacts || []).map((c) => c.phone).filter(Boolean);
-  if (!nums.length) { toast(hT(16)); talk(hT(16), pf.lang); sfFromHome = true; startSafety(); return; }
-  toast(hT(14));
+  const primaryPhone = s.contacts?.[0]?.phone || s.contactPhone || (nums.length ? nums[0] : '');
+
   const c = await here();
   const where = c ? `https://maps.google.com/?q=${c.latitude.toFixed(5)},${c.longitude.toFixed(5)}` : '(location unavailable)';
-  const msg = `SOS from ${s.name || 'a Veloce rider'}. I need help. My location: ${where}` + (s.vehicleNo ? ` Vehicle: ${s.vehicleNo}` : '');
+  const msg = `SOS from ${s.name || 'a Veloce rider'}. Accident reported / need help! Location: ${where}` + (s.vehicleNo ? ` Vehicle: ${s.vehicleNo}` : '');
+
+  // Send server alert if signed in
   if (getToken()) {
-    const r = await serverSos({ lat: c?.latitude ?? null, lng: c?.longitude ?? null });
-    if (r.sent) { toast(sosSent()); talk(sosSent(), pf.lang); return; }
+    try { await serverSos({ lat: c?.latitude ?? null, lng: c?.longitude ?? null }); } catch {}
   }
-  // Opens the SMS app with the message and both contacts filled in; the rider taps Send.
-  window.location.href = `sms:${nums.join(',')}?&body=${encodeURIComponent(msg)}`;
+
+  // Call the Emergency Contact from the starting setup!
+  const callNum = primaryPhone || '112';
+  const cleanNum = callNum.replace(/[^\d+]/g, '');
+
+  // Trigger direct phone call to the emergency contact
+  window.location.href = `tel:${cleanNum}`;
 }
 
 // ---------- 3. Income receipt ----------

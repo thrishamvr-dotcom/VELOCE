@@ -296,7 +296,7 @@
       <article class="hm-card hm-sos" aria-labelledby="hm-t-sos">
         <button type="button" class="hm-sosbtn" id="hm-sos"><span class="hm-ring" id="hm-ring"></span><b id="hm-t-sos" data-h="12"></b></button>
         <div class="hm-sostxt"><p class="hm-sosl" id="hm-sosl" data-h="13"></p>
-          <a class="hm-call" href="tel:112" data-h="26"></a></div>
+          <a class="hm-call" id="hm-call" href="#" data-h="26"></a></div>
       </article>
 
       <div class="hm-grid">
@@ -337,12 +337,16 @@
     </footer>
   </section>
 
-  <!-- SOS countdown -->
+  <!-- SOS countdown & safety check -->
   <div class="sos-over" id="sos-over" hidden>
     <div class="sos-box">
       <b class="sos-n" id="sos-n">5</b>
-      <p id="sos-msg"></p>
-      <button type="button" class="sos-cancel" id="sos-cancel"></button>
+      <h2 class="sos-title" id="sos-q">Are you okay?</h2>
+      <p class="sos-sub" id="sos-sub">Listening... Say "I am okay" to stop, or "help / accident" to call</p>
+      <div class="sos-btn-row">
+        <button type="button" class="sos-ok-btn" id="sos-cancel">I am okay (Stop SOS)</button>
+        <button type="button" class="sos-call-btn" id="sos-call-now">Call Emergency Contact</button>
+      </div>
     </div>
   </div>
 
