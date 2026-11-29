@@ -19,7 +19,8 @@ test('health and config still work', async () => {
   assert.equal(h.status, 200);
   assert.equal(h.data.ok, true);
   assert.equal(h.data.db, process.env.TEST_PG ? 'postgres' : 'sqlite');
-  assert.deepEqual((await s.req('GET', '/api/config')).data, { sarvam: false });
+  assert.deepEqual((await s.req('GET', '/api/config')).data, { sarvam: false, ask: false });
+  assert.deepEqual((await s.req('POST', '/api/ask', { body: { q: 'hi', lang: 'en' } })).data, { ok: false, reason: 'no_key' });
   assert.equal((await s.req('POST', '/api/tts', { body: { text: 'hi' } })).status, 503);
 });
 
@@ -294,4 +295,88 @@ test('API errors are JSON', async () => {
   assert.equal(bad.data.error, 'body must be JSON');
   const big = await s.req('POST', '/api/otp/send', { body: JSON.stringify({ phone: 'x'.repeat(70000) }) });
   assert.equal(big.status, 413);
+});
+
+// ---------- admin edits ----------
+const form = (obj) => ({ body: new URLSearchParams(obj).toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual' });
+const KEY = 'test-admin-token';
+
+test('admin rider routes need the admin key', async () => {
+  const { token } = await s.login();
+  const id = (await s.db._all('SELECT user_id FROM sessions WHERE token_hash IS NOT NULL LIMIT 1'))[0].user_id;
+  assert.ok(token);
+  assert.equal((await s.req('GET', `/admin/rider/${id}`)).status, 401);
+  for (const path of ['/profile', '/entry/abcdefgh', '/entry/abcdefgh/delete', '/delete']) {
+    const r = await s.req('POST', `/admin/rider/${id}${path}`, form({ key: 'wrong', confirm: 'yes' }));
+    assert.equal(r.status, 401, path);
+  }
+  assert.equal((await s.req('GET', '/admin/rider/not-a-uuid?key=' + KEY)).status, 404);
+});
+
+test('admin edits and deletes entries; the rider phone gets the changes on sync', async () => {
+  const { token, phone } = await s.login();
+  const id = (await s.db._all('SELECT id FROM users WHERE phone = ?', [phone]))[0].id;
+  const a = entry({ amount: 5000, text: 'typo' });
+  const b = entry({ amount: 80 });
+  const first = await s.req('POST', '/api/entries/sync', { token, body: { entries: [a, b] } });
+  const since = first.data.serverTime;
+
+  const list = await s.req('GET', `/admin?key=${KEY}`);
+  assert.ok(list.data.includes(`/admin/rider/${id}?key=`), 'rider list links to the rider page');
+
+  const pageBefore = await s.req('GET', `/admin/rider/${id}?key=${KEY}`);
+  assert.equal(pageBefore.status, 200);
+  assert.match(pageBefore.data, /value="5000"/);
+  assert.ok(!pageBefore.data.includes(phone.slice(3)), 'no full phone on the rider page');
+
+  // Edit 5000 -> 500
+  const ed = await s.req('POST', `/admin/rider/${id}/entry/${a.cid}`, form({ key: KEY, type: 'earning', amount: '500', platform: 'Swiggy', category: 'order', day: a.day, text: 'fixed' }));
+  assert.equal(ed.status, 303);
+  assert.match(ed.headers.get('location'), /msg=saved/);
+  // Bad edit is refused with a message
+  const bad = await s.req('POST', `/admin/rider/${id}/entry/${a.cid}`, form({ key: KEY, type: 'earning', amount: '-1', day: a.day }));
+  assert.match(bad.headers.get('location'), /err=/);
+  // Delete b
+  const del = await s.req('POST', `/admin/rider/${id}/entry/${b.cid}/delete`, form({ key: KEY }));
+  assert.match(del.headers.get('location'), /msg=deleted/);
+
+  // The phone's next sync (with since) pulls both changes.
+  const pull = await s.req('POST', '/api/entries/sync', { token, body: { entries: [], since } });
+  const got = Object.fromEntries(pull.data.changes.map((e) => [e.cid, e]));
+  assert.equal(got[a.cid].amount, 500);
+  assert.equal(got[a.cid].text, 'fixed');
+  assert.ok(got[a.cid].updatedAt > a.updatedAt, 'newer than the phone copy, so last-write-wins keeps it');
+  assert.equal(got[b.cid].deleted, true);
+
+  // An old phone copy can't undo the admin edit.
+  await s.req('POST', '/api/entries/sync', { token, body: { entries: [a] } });
+  const sum = await s.req('GET', '/api/summary?days=1', { token });
+  assert.equal(sum.data.total.earned, 500, 'edited amount counted, deleted entry gone');
+});
+
+test('admin edits a rider profile and deletes a rider', async () => {
+  const { token, phone } = await s.login();
+  const id = (await s.db._all('SELECT id FROM users WHERE phone = ?', [phone]))[0].id;
+  await s.req('PUT', '/api/profile', { token, body: { name: 'Wrong Name', contacts: [{ name: 'Amma', phone: '+919876543210' }] } });
+
+  const p = await s.req('POST', `/admin/rider/${id}/profile`, form({ key: KEY, name: 'Right Name', age: '30', lang: 'te-IN', vehicleNo: 'TS 09 AB 1234' }));
+  assert.match(p.headers.get('location'), /msg=profile/);
+  const prof = (await s.req('GET', '/api/profile', { token })).data.profile;
+  assert.equal(prof.name, 'Right Name');
+  assert.equal(prof.age, 30);
+  assert.equal(prof.lang, 'te-IN');
+  assert.equal(prof.contacts.length, 1, 'contacts untouched');
+  const badP = await s.req('POST', `/admin/rider/${id}/profile`, form({ key: KEY, name: 'x'.repeat(61) }));
+  assert.match(badP.headers.get('location'), /err=/);
+
+  // Delete without the confirm box: nothing happens.
+  const no = await s.req('POST', `/admin/rider/${id}/delete`, form({ key: KEY }));
+  assert.match(no.headers.get('location'), /msg=confirm/);
+  assert.equal((await s.req('GET', '/api/profile', { token })).status, 200);
+
+  const yes = await s.req('POST', `/admin/rider/${id}/delete`, form({ key: KEY, confirm: 'yes' }));
+  assert.equal(yes.status, 303);
+  assert.match(yes.headers.get('location'), /^\/admin\?key=/);
+  assert.equal((await s.req('GET', '/api/profile', { token })).status, 401);
+  assert.equal((await s.req('GET', `/admin/rider/${id}?key=${KEY}`)).status, 404);
 });

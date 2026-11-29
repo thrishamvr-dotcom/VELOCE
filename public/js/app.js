@@ -5,6 +5,8 @@ import { setToken, getToken, syncNow, pushProfile, sendSos as serverSos, makeRec
 import { parseEntry, parseIntent } from './parser.js';
 import { nearbyIntent, answerNearby, nT, KINDS, kindName, getPosition, geocode } from './nearby.js';
 import { openRideMode, rideTitle } from './ridemode.js';
+import { answerAsk, QUESTION, PLACE_CUE } from './ask.js';
+import { renderDeliveries, announceNext, stopHeard } from './deliveries.js';
 import { listen, speak } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
@@ -139,8 +141,11 @@ async function talk(text, lang) {
   if (!clean) return;
   speakingNow += 1; speakingEvent(); micOffForSpeech();
   try {
-    if (await hasSarvam()) { voiceInfo.engine = 'Sarvam'; await speak(clean, { lang }); return; }
+    // Phone voice first (free); Sarvam voice only when this phone has no voice for the language (saves credits)
     if (await deviceSpeak(clean, lang)) { voiceInfo.engine = 'phone voice'; return; }
+    if (await hasSarvam()) {
+      try { await speak(clean, { lang }); voiceInfo.engine = 'Sarvam'; return; } catch { /* try the online voice */ }
+    }
     if (navigator.onLine !== false) { voiceInfo.engine = 'online voice'; await onlineSay(clean, lang); }
   } catch { /* the words are on screen */ } finally { speakingNow = Math.max(0, speakingNow - 1); speakingEvent(); }
 }
@@ -427,7 +432,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=24').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=25').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -569,6 +574,7 @@ function handleAnswer(text) {
   if (key === 'lang') {
     const hit = LANG_WORDS.find(([, re]) => re.test(text));
     if (!hit) { $('pf-err').textContent = pfMsg(1); return; }
+    setStatus(`“${LANGS[hit[0]]}”`); // show the language in its own script, not how the recogniser spelled it
     chooseLang(hit[0], true);
     return;
   }
@@ -2162,9 +2168,12 @@ async function orbListen(mode = 'menu', { quiet = false } = {}) {
     $('hm-heard').textContent = `“${heard}”`;
     if (mode === 'dest') return startRide(heard);
     if (mode === 'drop') return addDelivery(heard);
+    if (mode === 'stop') { if (await stopHeard(delCtx(), heard)) return; return routeHeard(heard); }
     if (mode === 'amount') return amountHeard(heard);
     if (mode === 'near') {
       const near = nearbyIntent(heard, { rideTo: hm.s.ride?.to });
+      if (near && !(near.type === 'place' && PLACE_CUE.test(heard))) return askNearby(near);
+      if (await askSarvam(heard)) return;
       if (near) return askNearby(near);
       $('hm-heard').textContent = wT(17); talk(wT(17), pf.lang); return;
     }
@@ -2189,20 +2198,45 @@ async function routeHeard(heard) {
   const hasNumber = /\d/.test(heard);
   const intent = parseIntent(heard);
   if (intent === 'sos') { startSosCountdown(); return; }
+  // A screenshot route is running: "call", "navigate", "done", "next" act on the current stop
+  const stop0 = getDeliveries()[0];
+  if (stop0 && (stop0.phone || stop0.address) && (await stopHeard(delCtx(), heard))) return;
   const near = nearbyIntent(heard, { rideTo: hm.s.ride?.to });
-  if (near && !(hasNumber && near.type === 'place')) return askNearby(near);
+  // "petrol pump when I reach Kozhikode" / "hotel within 50 km": Sarvam first (the simple rules only search around the rider)
+  const placeCue = near?.type === 'place' && PLACE_CUE.test(heard);
+  if (near && !placeCue && !(hasNumber && near.type === 'place')) return askNearby(near);
   if (!hasNumber) {
     if (OPT_WORDS.del.test(heard)) return openDeliveries();
     if (OPT_WORDS.ride.test(heard)) return askDestination();
     if (OPT_WORDS.earn.test(heard) || intent === 'summary') return openEarnings();
   }
+  // A question ("nearest hotel within 50 km", "is helmet compulsory?") is not an amount to log
+  let asked = false;
+  if (placeCue || QUESTION.test(heard)) {
+    asked = true;
+    if (await askSarvam(heard)) return;
+    if (near) return askNearby(near);
+  }
   const entry = parseEntry(heard);
   if (entry) { await saveEntry(entry, heard); return; }
   const num = heard.replace(/[,\s](?=\d{3}\b)/g, '').match(/\d+(\.\d+)?/);
   if (num) { askWhich(+num[0]); return; }
+  if (!asked && (await askSarvam(heard))) return;
   $('hm-heard').textContent = wT(17);
   talk(wT(17), pf.lang);
 }
+
+// Anything the rules don't understand -> Sarvam via the server (see ask.js). false = no backend/key: caller replies.
+async function askSarvam(text) {
+  return answerAsk(text, {
+    lang: pf.lang, talk, panel, el, rideTo: hm.s.ride?.to,
+    onThinking: (on) => {
+      $('hm-orb').classList.toggle('thinking', on);
+      $('hm-state').textContent = on ? aTthinking() : '';
+    },
+  });
+}
+const aTthinking = () => ({ 'hi-IN': 'सोच रहे हैं…', 'mr-IN': 'विचार करत आहे…', 'bn-IN': 'ভাবছি…', 'ta-IN': 'யோசிக்கிறேன்…', 'te-IN': 'ఆలోచిస్తున్నాను…', 'kn-IN': 'ಯೋಚಿಸುತ್ತಿದ್ದೇನೆ…', 'ml-IN': 'ആലോചിക്കുന്നു…', 'gu-IN': 'વિચારી રહ્યા છીએ…', 'pa-IN': 'ਸੋਚ ਰਹੇ ਹਾਂ…' }[pf.lang] || 'Thinking…');
 
 document.querySelectorAll('#hm-opts .hm-opt').forEach((b) => b.addEventListener('click', () => {
   const o = b.dataset.opt;
@@ -2264,10 +2298,14 @@ async function amountHeard(text) {
   const num = toAsciiDigits(String(text)).replace(/[,\s](?=\d{3}\b)/g, '').match(/\d+(\.\d+)?/);
   if (!num) { $('hm-heard').textContent = hT(10); talk(hT(10), pf.lang); return; }
   const job = hm.job || { kind: 'ride' };
+  const stop = getDeliveries().find((d) => d.id === job.deliveryId);
+  const routeStop = job.kind === 'delivery' && !!(stop && (stop.phone || stop.address));
   if (job.kind === 'delivery' && job.deliveryId) await removeDelivery(job.deliveryId);
   hm.job = null;
   closePanel();
   await saveEntry({ type: 'earning', amount: +num[0], platform: null, category: job.kind === 'delivery' ? 'order' : 'ride' }, $('hm-heard').textContent);
+  // Screenshot route: straight on to the next stop (or "all done")
+  if (routeStop) { openDeliveries(false); await announceNext(delCtx()); }
 }
 
 // ---------- 2. Check earnings ----------
@@ -2291,24 +2329,19 @@ const getDeliveries = () => (Array.isArray(hm.s.deliveries) ? hm.s.deliveries : 
 async function setDeliveries(list) { hm.s.deliveries = list; try { await saveSettings({ deliveries: list }); } catch { /* ignore */ } }
 async function removeDelivery(id) { await setDeliveries(getDeliveries().filter((d) => d.id !== id)); }
 function openDeliveries(speakIt = true) {
-  const list = getDeliveries();
-  panel((p) => {
-    p.append(el('h3', 'hm-ph', wT(3)));
-    if (!list.length) p.append(el('p', 'hm-pq', wT(9)));
-    const ul = el('ul', 'hm-dlist');
-    list.forEach((d, i) => {
-      const li = el('li');
-      li.append(el('span', 'hm-dn', String(i + 1)), el('span', 'hm-dt', d.place));
-      const go = el('a', 'hm-dbtn blue', wT(6)); go.href = mapsUrl(d.place); go.target = '_blank'; go.rel = 'noopener';
-      const acts = el('div', 'hm-dacts');
-      acts.append(go, btn('hm-dbtn green', wT(14), () => finishJob('delivery', d.id)));
-      li.append(acts);
-      ul.append(li);
-    });
-    p.append(ul);
-    p.append(btn('hm-pbtn dark', `+ ${wT(11)}`, askDelivery));
-  });
-  if (speakIt) talk(list.length ? wT(10, { n: list.length, d: list[0].place }) : wT(9), pf.lang);
+  // Screenshots of orders -> read, sorted by distance, run by voice (see deliveries.js)
+  const list = renderDeliveries(delCtx(), { speak: speakIt, title: wT(3) });
+  if (speakIt && list.length) talk(wT(10, { n: list.length, d: list[0].name || list[0].place }), pf.lang);
+}
+function delCtx() {
+  return {
+    lang: pf.lang, talk, panel, el, btn, toast, title: wT(3), addLabel: wT(11),
+    get: getDeliveries, set: setDeliveries,
+    onDone: (id) => finishJob('delivery', id),
+    onAddByVoice: askDelivery,
+    listenStop: () => orbListen('stop'),
+    open: (url, newTab) => { const a = document.createElement('a'); a.href = url; if (newTab) { a.target = '_blank'; a.rel = 'noopener'; } a.click(); },
+  };
 }
 async function askDelivery() {
   panel((p) => { p.append(el('h3', 'hm-ph', wT(11)), el('p', 'hm-pq', wT(12))); });

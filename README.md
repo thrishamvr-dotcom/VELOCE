@@ -22,7 +22,9 @@ Copy `.env.example` to `.env` to turn things on. Every value is optional:
 
 | Variable | Set | Not set |
 | --- | --- | --- |
-| `SARVAM_API_KEY` | Sarvam speech | browser voice |
+| `SARVAM_API_KEY` | Sarvam speech and `/api/ask` | browser voice, `/api/ask` returns `no_key` |
+| `ASK_DAILY_LIMIT` | Sarvam asks per IST day (default 300) | |
+| `SARVAM_CHAT_MODEL` | chat model for `/api/ask` (default `sarvam-105b`) | |
 | `SMS_API_KEY` | Fast2SMS OTP and SOS texts | demo OTP (code shown on screen), SOS logged but not texted |
 | `DATABASE_URL` | Postgres (Supabase) | SQLite at `DATA_DIR/veloce.db` |
 | `ADMIN_TOKEN` | `/admin` page | `/admin` returns 404 |
@@ -40,6 +42,7 @@ All `/api` errors are JSON `{error}`. Data routes need `Authorization: Bearer <t
 | GET | `/api/health` | | `{ok, db}` |
 | GET | `/api/config` | | `{sarvam}` |
 | POST | `/api/tts` | `{text, lang}` | audio/wav |
+| POST | `/api/ask` | `{q, lang, ctx:{lat, lng, dest, destLat, destLng}}`, no login | `{ok, type, kind, query, near, place, radius_km, reply}` or `{ok:false, reason}` (always HTTP 200) |
 | POST | `/api/otp/send` | `{phone:"+91XXXXXXXXXX"}` | `{ok}` or `{ok, demo, code}` |
 | POST | `/api/otp/verify` | `{phone, code}` | `{ok, token, profile}` |
 | GET / PUT | `/api/profile` | `{name, age, lang, vehicleNo, insurance, contacts}` | `{ok, profile}` |
@@ -54,6 +57,11 @@ All `/api` errors are JSON `{error}`. Data routes need `Authorization: Bearer <t
 
 OTP rules: 6 digits, 5 minute expiry, 5 wrong tries, resend after 30 s, 5 sends per phone per hour,
 20 sends per IP per 10 minutes. Only hashes of codes and tokens are stored. Sessions last 90 days.
+
+`/api/ask` reasons: `no_key`, `limit` (ASK_DAILY_LIMIT reached, resets at midnight IST), `busy` (15 per IP per
+minute, or Sarvam rate limit), `bad_input`, `error` (Sarvam error, 8 s timeout, bad response). Usage (asks, tokens,
+failures) is stored per day in `ask_usage` and shown on `/admin` with an estimated rupee cost
+(input ₹10, output ₹25 per million tokens) against a ₹100 budget.
 
 ## Deploy (Supabase + Render)
 

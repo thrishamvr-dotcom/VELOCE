@@ -1008,3 +1008,35 @@ body, button, input, .lang { font-family: var(--font); }
 .sms-badge:not(.ok) { background: #FDF0DD; color: #8A4B00; }
 
 .call-act.wa { background: #1DA851; }
+
+/* Sarvam is thinking: slow breathing orb */
+.hm-orb.thinking img, .rm-orb.thinking img { animation: orbThink 1.1s ease-in-out infinite; }
+@keyframes orbThink { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.94); opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { .hm-orb.thinking img, .rm-orb.thinking img { animation: none; opacity: .7; } }
+
+/* Screenshot deliveries */
+.hm-dlist li.dl-stop { position: relative; align-items: start; }
+.dl-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-right: 26px; }
+.dl-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.dl-name { font-size: 17px; font-weight: 800; color: #111318; }
+.dl-km { display: flex; flex-direction: column; align-items: flex-end; color: #2F6BD8; white-space: nowrap; }
+.dl-km b { font-size: 15px; font-weight: 800; } .dl-km small { font-size: 11px; font-weight: 700; color: #111318; }
+.dl-phone { font-size: 15px; font-weight: 700; color: #111318; }
+.dl-addr { font-size: 14px; font-weight: 600; color: #111318; overflow-wrap: anywhere; }
+.dl-warn { font-size: 13px; font-weight: 700; color: #B54708; }
+.hm-dacts.three { grid-template-columns: 1fr 1fr 64px; }
+.hm-dbtn.dark { background: #111318; justify-content: center; }
+.dl-rm { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #E4E6EB; color: #111318; font-weight: 800; }
+.dl-pick { margin-top: 10px; cursor: pointer; }
+.dl-status { font-weight: 700; }
+
+.dl-route { background: #F5F6F9; border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+.dl-rtitle { font-size: 16px; font-weight: 800; color: #111318; margin-bottom: 8px; }
+.dl-strip { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.dl-strip li { display: flex; flex-direction: column; }
+.dl-you { font-size: 15px; font-weight: 800; color: #111318; }
+.dl-leg { font-size: 13px; font-weight: 700; color: #2F6BD8; padding-left: 6px; }
+.dl-stopn { font-size: 15px; font-weight: 800; color: #111318; white-space: pre; }
+.dl-map { height: 220px; border-radius: 12px; overflow: hidden; }
+.dl-pin { background: #111318; color: #fff; border-radius: 50%; font: 800 14px/26px var(--font, sans-serif); text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+.dl-pin.you { background: #fff; line-height: 26px; }

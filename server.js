@@ -27,7 +27,7 @@ app.disable('x-powered-by');
 
 // Tells the client which voice engine to use. Never exposes the key itself.
 app.get('/api/config', (_req, res) => {
-  res.json({ sarvam: hasSarvamKey() });
+  res.json({ sarvam: hasSarvamKey(), ask: hasSarvamKey() });
 });
 
 app.get('/api/health', (_req, res) => {
@@ -533,6 +533,165 @@ api.delete('/account', auth, async (req, res) => {
   return res.json({ ok: true });
 });
 
+// ---------- POST /api/ask: Sarvam chat turns a rider's question into a place search or a short answer ----------
+// Body {q, lang, ctx:{lat?, lng?, dest?, destLat?, destLng?}}. No login needed.
+// Always HTTP 200: {ok:true, type, reply, ...} or {ok:false, reason: no_key | limit | busy | bad_input | error}.
+
+const ASK_MODEL = (process.env.SARVAM_CHAT_MODEL || '').trim() || 'sarvam-105b';
+const ASK_TIMEOUT_MS = 8000;
+const ASK_MAX_Q = 300;
+const askDailyLimit = () => {
+  const n = Number(process.env.ASK_DAILY_LIMIT);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 300;
+};
+const ASK_LANGS = { en: 'English', hi: 'Hindi', mr: 'Marathi', bn: 'Bengali', ta: 'Tamil', te: 'Telugu', kn: 'Kannada', ml: 'Malayalam', gu: 'Gujarati', pa: 'Punjabi' };
+const ASK_KINDS = new Set(['fuel', 'hospital', 'atm', 'toilet', 'puncture', 'police', 'hotel', 'food', 'tea', 'pharmacy', 'parking', 'ev_charging', 'mechanic', 'other']);
+const ASK_NEAR = new Set(['me', 'destination', 'place']);
+// Rupee estimate per token (input ₹10 / 1M, output ₹25 / 1M) and the credit we budget against.
+const askCost = (inTok, outTok) => (inTok * 10) / 1e6 + (outTok * 25) / 1e6;
+const ASK_BUDGET_INR = 100;
+const ASK_WARN_INR = 80;
+
+const ASK_SYSTEM = `You are "Veloce", a voice helper for Indian delivery and bike-taxi riders. Reply with ONLY one JSON object and no other text:
+{"type":"place"|"answer"|"unknown","kind":"fuel"|"hospital"|"atm"|"toilet"|"puncture"|"police"|"hotel"|"food"|"tea"|"pharmacy"|"parking"|"ev_charging"|"mechanic"|"other","query":"short English search words for OpenStreetMap","near":"me"|"destination"|"place","place":"place name or null","radius_km":5,"reply":"short spoken answer"}
+Rules:
+- type "place": the rider wants to find something somewhere. Fill kind, query (e.g. "lodge", "biryani", "petrol pump"), near ("me" = around the rider now, "destination" = around where they are going, "place" = around a named place, put its name in "place"; otherwise place is null), and radius_km (1 to 100, use 5 if not said). The reply says you are looking, e.g. "Finding petrol pumps near you."
+- type "answer": a general question you can answer directly (road tips, traffic rules, simple facts, help with the app). Leave out kind, query, near, place, radius_km.
+- type "unknown": you can't help.
+- "reply" is in the rider's language, at most 2 short sentences, simple spoken words, no markdown, no lists.
+- Never invent shop names, phone numbers, prices or distances. For places the app looks them up itself.
+- For an emergency or accident, tell them to press the SOS button or call 112.`;
+
+// Today's ask count, cached in memory and loaded from the database once per IST day.
+const askDay = { day: null, asks: 0 };
+async function askCountToday() {
+  const day = istDay();
+  if (askDay.day !== day) {
+    let asks = 0;
+    try { if (state.db) asks = (await state.db.getAskDay(day)).asks; } catch { /* count from zero */ }
+    if (askDay.day !== day) Object.assign(askDay, { day, asks });
+  }
+  return askDay;
+}
+function recordAsk(day, u) {
+  state.db?.addAskUsage(day, u).catch((err) => console.warn(`Ask usage not saved: ${err?.code || ''} ${err?.message}`));
+}
+
+// First complete {...} object in text, ignoring braces inside strings.
+function firstJsonObject(text) {
+  for (let start = text.indexOf('{'); start >= 0; start = text.indexOf('{', start + 1)) {
+    let depth = 0;
+    let inStr = false;
+    for (let i = start; i < text.length; i++) {
+      const c = text[i];
+      if (inStr) {
+        if (c === '\\') i++;
+        else if (c === '"') inStr = false;
+      } else if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) {
+        try { return JSON.parse(text.slice(start, i + 1)); } catch { break; }
+      }
+    }
+  }
+  return null;
+}
+
+function cleanAskReply(raw) {
+  const text = String(raw || '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<think>[\s\S]*$/i, '') // reasoning cut off by max_tokens
+    .replace(/```(?:json)?/gi, '');
+  const o = firstJsonObject(text);
+  if (!isPlainObject(o)) return null;
+  const type = ['place', 'answer', 'unknown'].includes(o.type) ? o.type : 'unknown';
+  const reply = typeof o.reply === 'string'
+    ? [...o.reply.replace(/[*_#`>]+/g, '').replace(/\s+/g, ' ').trim()].slice(0, 300).join('')
+    : '';
+  if (type !== 'place') return { type, reply };
+  const kind = ASK_KINDS.has(o.kind) ? o.kind : 'other';
+  let near = ASK_NEAR.has(o.near) ? o.near : 'me';
+  const place = near === 'place' && typeof o.place === 'string' && o.place.trim() ? [...o.place.trim()].slice(0, 80).join('') : null;
+  if (near === 'place' && !place) near = 'me';
+  const query = typeof o.query === 'string' && o.query.trim() ? [...o.query.trim()].slice(0, 60).join('') : kind.replace('_', ' ');
+  const r = Number(o.radius_km);
+  const radius = Number.isFinite(r) ? Math.min(100, Math.max(1, Math.round(r * 10) / 10)) : 5;
+  return { type, kind, query, near, place, radius_km: radius, reply };
+}
+
+function askUserMessage(q, langName, ctx) {
+  const lines = [`Rider's language: ${langName}. Write "reply" in ${langName}.`];
+  if (ctx.lat != null && ctx.lng != null) lines.push(`Rider is at lat ${ctx.lat}, lng ${ctx.lng}.`);
+  if (ctx.dest) lines.push(`Rider is going to: ${ctx.dest}.`);
+  if (ctx.destLat != null && ctx.destLng != null) lines.push(`Destination is at lat ${ctx.destLat}, lng ${ctx.destLng}.`);
+  lines.push(`Rider said: ${q}`);
+  return lines.join('\n');
+}
+
+app.post('/api/ask', express.json({ limit: '16kb' }), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const fail = (reason) => res.json({ ok: false, reason });
+  if (!hasSarvamKey()) return fail('no_key');
+  if (!allow(`ask:${req.ip}`, 15, 60e3)) return fail('busy');
+
+  const q = typeof req.body?.q === 'string' ? req.body.q.replace(/\s+/g, ' ').trim() : '';
+  if (!q || chars(q) > ASK_MAX_Q) return fail('bad_input');
+  const lang = String(req.body?.lang || 'en').slice(0, 2).toLowerCase();
+  const langName = ASK_LANGS[lang] || 'English';
+  const c = isPlainObject(req.body?.ctx) ? req.body.ctx : {};
+  const coord = (v, max) => (v != null && v !== '' && Number.isFinite(Number(v)) && Math.abs(Number(v)) <= max ? Number(v) : null);
+  const ctx = {
+    lat: coord(c.lat, 90), lng: coord(c.lng, 180),
+    dest: typeof c.dest === 'string' ? [...c.dest.replace(/\s+/g, ' ').trim()].slice(0, 100).join('') : '',
+    destLat: coord(c.destLat, 90), destLng: coord(c.destLng, 180),
+  };
+
+  const today = await askCountToday();
+  if (today.asks >= askDailyLimit()) return fail('limit');
+  today.asks += 1; // reserve before the call, so parallel asks can't overshoot the limit
+  const day = today.day;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ASK_TIMEOUT_MS);
+  let status = 0;
+  let data = null;
+  try {
+    const r = await fetch(`${SARVAM_BASE}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey() },
+      body: JSON.stringify({
+        model: ASK_MODEL,
+        temperature: 0.2,
+        max_tokens: 300,
+        // sarvam-105b thinks by default and spends all 300 tokens on it (content comes back null).
+        // null turns thinking off: the JSON answer comes straight back in ~0.5 s.
+        reasoning_effort: null,
+        messages: [{ role: 'system', content: ASK_SYSTEM }, { role: 'user', content: askUserMessage(q, langName, ctx) }],
+      }),
+      signal: ctrl.signal,
+    });
+    status = r.status;
+    try { data = await r.json(); } catch { data = null; }
+  } catch (err) {
+    console.warn(`Ask ${err?.name === 'AbortError' ? 'timeout' : 'network error'}`);
+    recordAsk(day, { asks: 1, failures: 1 });
+    return fail('error');
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const inputTokens = Number(data?.usage?.prompt_tokens) || 0;
+  const outputTokens = Number(data?.usage?.completion_tokens) || 0;
+  if (status < 200 || status >= 300 || !data) {
+    console.warn(`Ask failed: Sarvam ${status} ${sarvamMessage(data)}`.trim());
+    recordAsk(day, { asks: 1, inputTokens, outputTokens, failures: 1 });
+    return fail(status === 429 ? 'busy' : 'error');
+  }
+  const parsed = cleanAskReply(data?.choices?.[0]?.message?.content);
+  recordAsk(day, { asks: 1, inputTokens, outputTokens, failures: parsed ? 0 : 1 });
+  return res.json({ ok: true, ...(parsed || { type: 'unknown', reply: '' }) });
+});
+
 app.use('/api', api);
 
 // Unknown /api route or any /api error: JSON, never an HTML page.
@@ -586,29 +745,186 @@ app.get('/r/:id', async (req, res) => {
 });
 
 // ---------- admin ----------
-app.get('/admin', async (req, res) => {
+// ADMIN_TOKEN via "Authorization: Bearer", ?key= or a form field "key". 404 when ADMIN_TOKEN isn't set.
+// Sets req.adminKey so the page can put it in its links and forms.
+function adminAuth(req, res, next) {
   const want = adminToken();
   if (!want) return res.status(404).json({ error: 'not found' });
   const bearer = /^Bearer\s+(.+)$/.exec(req.get('authorization') || '')?.[1];
-  const given = bearer || (typeof req.query.key === 'string' ? req.query.key : '');
+  const given = bearer || (typeof req.query.key === 'string' ? req.query.key : '') || (typeof req.body?.key === 'string' ? req.body.key : '');
   res.set('Cache-Control', 'no-store');
   if (!given || !safeEqual(given, want)) return res.status(401).json({ error: 'admin token required' });
   if (!state.db) return res.status(503).json({ error: 'database unavailable' });
+  req.adminKey = given;
+  return next();
+}
+const adminForm = express.urlencoded({ extended: false, limit: '16kb' });
+const adminWhen = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '-');
+const keyQ = (req) => `key=${encodeURIComponent(req.adminKey)}`;
+const keyField = (req) => `<input type="hidden" name="key" value="${escapeHtml(req.adminKey)}">`;
+const RIDER_ID_RE = /^[0-9a-f-]{36}$/i;
 
+app.get('/admin', adminAuth, async (req, res) => {
   htmlHeaders(res);
   const stats = await state.db.adminStats(istMidnightIso(istDay()));
   const riders = await state.db.latestRiders(50);
   const when = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '-');
   const tiles = [['Total riders', stats.riders], ['Signups today', stats.signupsToday], ['Entries synced', stats.entries], ['SOS events', stats.sos], ['Receipts', stats.receipts]]
     .map(([k, v]) => `<dt>${k}</dt><dd>${Number(v).toLocaleString('en-IN')}</dd>`).join('');
-  const rows = riders.map((r) => `<tr><td>${escapeHtml(r.name || '-')}</td><td>${escapeHtml(r.phone_masked)}</td><td>${escapeHtml(r.lang || '-')}</td>
+  const ask = await state.db.getAskDay(istDay());
+  const askAll = await state.db.askTotals();
+  const spentToday = askCost(ask.inputTokens, ask.outputTokens);
+  const spentAll = askCost(askAll.inputTokens, askAll.outputTokens);
+  const rupees = (v) => `₹${v.toFixed(2)}`;
+  const askRows = [
+    ['Asks today', `${ask.asks.toLocaleString('en-IN')} / ${askDailyLimit().toLocaleString('en-IN')}`],
+    ['Failures today', ask.failures.toLocaleString('en-IN')],
+    ['All-time asks', askAll.asks.toLocaleString('en-IN')],
+    ['All-time failures', askAll.failures.toLocaleString('en-IN')],
+    ['Tokens today (in / out)', `${ask.inputTokens.toLocaleString('en-IN')} / ${ask.outputTokens.toLocaleString('en-IN')}`],
+    ['Tokens all-time (in / out)', `${askAll.inputTokens.toLocaleString('en-IN')} / ${askAll.outputTokens.toLocaleString('en-IN')}`],
+    ['Est. spent today', rupees(spentToday)],
+    ['Est. spent total', rupees(spentAll)],
+    [`Est. left of ₹${ASK_BUDGET_INR}`, rupees(Math.max(0, ASK_BUDGET_INR - spentAll))],
+  ].map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('');
+  const askWarn = spentAll > ASK_WARN_INR
+    ? `<p style="color:#fff;background:#c62828;border-radius:8px;padding:8px 12px;margin:8px 0">Warning: estimated Sarvam spend ${rupees(spentAll)} is over ₹${ASK_WARN_INR}. Top up or lower ASK_DAILY_LIMIT.</p>`
+    : '';
+  const askBox = `<section style="border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px 0">
+<h2 style="font-size:18px;margin:4px 0">Sarvam usage</h2>${askWarn}
+<dl>${askRows}</dl><p>Model ${escapeHtml(ASK_MODEL)}. Estimate: input ₹10 and output ₹25 per million tokens. Day resets at midnight IST.</p></section>`;
+  const rows = riders.map((r) => `<tr><td><a href="./admin/rider/${encodeURIComponent(r.id)}?${keyQ(req)}">${escapeHtml(r.name || '(no name)')}</a></td><td>${escapeHtml(r.phone_masked)}</td><td>${escapeHtml(r.lang || '-')}</td>
 <td>${escapeHtml(when(r.created_at))}</td><td>${escapeHtml(when(r.last_seen_at))}</td><td class="n">${r.entry_count}</td></tr>`).join('');
   return res.type('html').send(page('Veloce admin', `<div class="card" style="max-width:960px">
 <h1>Veloce admin</h1><p>Database: ${escapeHtml(state.db.kind)}. Times in IST.</p>
 <dl>${tiles}</dl>
+${askBox}
 <h2 style="font-size:18px">Latest ${riders.length} riders</h2>
 <div style="overflow-x:auto"><table><thead><tr><th>Name</th><th>Phone</th><th>Language</th><th>Signed up</th><th>Last active</th><th class="n">Entries</th></tr></thead>
 <tbody>${rows || '<tr><td colspan="6">No riders yet</td></tr>'}</tbody></table></div></div>`));
+});
+
+// ---------- admin: one rider (edit / delete entries, edit profile, delete rider) ----------
+// Plain HTML forms, no JavaScript (the page CSP allows none). Each POST redirects back with a message.
+const ADMIN_MSGS = { saved: 'Entry saved.', deleted: 'Entry deleted.', profile: 'Profile saved.', missing: 'Entry not found.', confirm: 'Tick the box to confirm deleting the rider.' };
+
+function riderUrl(req, id, params = {}) {
+  const q = new URLSearchParams({ key: req.adminKey, ...params });
+  return `/admin/rider/${encodeURIComponent(id)}?${q}`;
+}
+
+async function adminRider(req, res) {
+  if (!RIDER_ID_RE.test(req.params.id)) return null;
+  const user = await state.db.getUser(req.params.id);
+  if (!user) {
+    htmlHeaders(res);
+    res.status(404).type('html').send(page('Rider not found', `<div class="card"><h1>Rider not found</h1><p><a href="/admin?${keyQ(req)}">Back to admin</a></p></div>`));
+    return null;
+  }
+  return user;
+}
+
+const ADMIN_CSS = `<style>
+.ad input,.ad select{font:inherit;font-size:14px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);max-width:100%}
+.ad button{font:inherit;font-size:14px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.ad button.del{color:#c62828;border-color:#c62828}.ad tr.gone td{opacity:.45;text-decoration:line-through}
+.ad .msg{background:#127a4a;color:#fff;border-radius:8px;padding:8px 12px}.ad .err{background:#c62828;color:#fff;border-radius:8px;padding:8px 12px}
+.ad .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:8px 0}.ad label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:2px}
+.ad section{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px 0}
+</style>`;
+
+app.get('/admin/rider/:id', adminAuth, async (req, res) => {
+  const user = await adminRider(req, res);
+  if (!user) return res.headersSent ? undefined : res.status(404).json({ error: 'not found' });
+  htmlHeaders(res);
+  const p = profileOut(user);
+  const entries = await state.db.adminEntries(user.id, 200);
+  const week = await summaryFor(state.db, user.id, 7);
+  const msg = ADMIN_MSGS[req.query.msg] ? `<p class="msg">${escapeHtml(ADMIN_MSGS[req.query.msg])}</p>` : '';
+  const err = typeof req.query.err === 'string' && req.query.err ? `<p class="err">${escapeHtml(req.query.err.slice(0, 200))}</p>` : '';
+  const action = (suffix) => `/admin/rider/${encodeURIComponent(user.id)}${suffix}`;
+
+  const rows = entries.map((e, i) => {
+    const f = `e${i}`;
+    const opt = (v) => `<option value="${v}"${e.type === v ? ' selected' : ''}>${v}</option>`;
+    const inp = (name, value, extra = '') => `<input form="${f}" name="${name}" value="${escapeHtml(value ?? '')}" ${extra}>`;
+    return `<tr${e.deleted ? ' class="gone"' : ''}>
+<td>${escapeHtml(adminWhen(e.ts))}</td>
+<td><select form="${f}" name="type"${e.deleted ? ' disabled' : ''}>${opt('earning')}${opt('expense')}</select></td>
+<td>${inp('amount', e.amount, `type="number" step="0.01" min="0.01" required style="width:90px"${e.deleted ? ' disabled' : ''}`)}</td>
+<td>${inp('platform', e.platform, `maxlength="40" style="width:90px"${e.deleted ? ' disabled' : ''}`)}</td>
+<td>${inp('category', e.category, `maxlength="40" style="width:80px"${e.deleted ? ' disabled' : ''}`)}</td>
+<td>${inp('day', e.day, `type="date" required${e.deleted ? ' disabled' : ''}`)}</td>
+<td>${inp('text', e.text, `maxlength="500" style="width:140px"${e.deleted ? ' disabled' : ''}`)}</td>
+<td>${e.deleted ? 'deleted' : `<form id="${f}" method="post" action="${action(`/entry/${encodeURIComponent(e.cid)}`)}">${keyField(req)}<button>Save</button></form>
+<form method="post" action="${action(`/entry/${encodeURIComponent(e.cid)}/delete`)}" style="display:inline">${keyField(req)}<button class="del">Delete</button></form>`}</td></tr>`;
+  }).join('');
+
+  return res.type('html').send(page(`Rider: ${p.name || 'no name'}`, `${ADMIN_CSS}<div class="card ad" style="max-width:1100px">
+<p><a href="/admin?${keyQ(req)}">← All riders</a></p>
+<h1>${escapeHtml(p.name || '(no name)')}</h1>
+<p>${escapeHtml(p.phoneMasked)} · signed up ${escapeHtml(adminWhen(user.created_at))} · last active ${escapeHtml(adminWhen(user.last_seen_at))}</p>
+<p>Last 7 days: earned ${inr(week.total.earned)}, spent ${inr(week.total.spent)}, net ${inr(week.total.net)}, ${week.total.trips} trips.</p>
+${msg}${err}
+<section><h2 style="font-size:18px;margin:4px 0">Profile</h2>
+<form method="post" action="${action('/profile')}">${keyField(req)}<div class="grid">
+<label>Name<input name="name" maxlength="60" value="${escapeHtml(p.name)}"></label>
+<label>Age<input name="age" type="number" min="14" max="100" value="${p.age ?? ''}"></label>
+<label>Language<input name="lang" maxlength="10" value="${escapeHtml(p.lang)}" placeholder="hi-IN"></label>
+<label>Vehicle number<input name="vehicleNo" maxlength="20" value="${escapeHtml(p.vehicleNo)}"></label>
+</div><button>Save profile</button></form>
+<p>Emergency contacts: ${p.contacts.length ? p.contacts.map((c) => escapeHtml(`${c.name || 'Contact'} ${maskPhone(c.phone)}`)).join(', ') : 'none'}</p></section>
+<section><h2 style="font-size:18px;margin:4px 0">Entries (latest ${entries.length})</h2>
+<p>Edits and deletes reach the rider's phone on its next sync.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Logged</th><th>Type</th><th>Amount ₹</th><th>Platform</th><th>Category</th><th>Day</th><th>Said</th><th></th></tr></thead>
+<tbody>${rows || '<tr><td colspan="8">No entries</td></tr>'}</tbody></table></div></section>
+<section><h2 style="font-size:18px;margin:4px 0;color:#c62828">Delete rider</h2>
+<p>Removes this rider, their entries, SOS events, receipts and sessions. Cannot be undone.</p>
+<form method="post" action="${action('/delete')}">${keyField(req)}
+<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="confirm" value="yes" required> Yes, delete this rider and all their data</label>
+<p><button class="del">Delete rider</button></p></form></section>
+</div>`));
+});
+
+app.post('/admin/rider/:id/profile', adminForm, adminAuth, async (req, res) => {
+  const user = await adminRider(req, res);
+  if (!user) return res.headersSent ? undefined : res.status(404).json({ error: 'not found' });
+  const b = req.body || {};
+  const { value, error } = validateProfile({ name: b.name ?? '', age: b.age ?? '', lang: b.lang ?? '', vehicleNo: b.vehicleNo ?? '' });
+  if (error) return res.redirect(303, riderUrl(req, user.id, { err: error }));
+  await state.db.updateProfile(user.id, value, nowIso());
+  return res.redirect(303, riderUrl(req, user.id, { msg: 'profile' }));
+});
+
+app.post('/admin/rider/:id/entry/:cid', adminForm, adminAuth, async (req, res) => {
+  const user = await adminRider(req, res);
+  if (!user) return res.headersSent ? undefined : res.status(404).json({ error: 'not found' });
+  const [old] = await state.db._all('SELECT * FROM entries WHERE user_id = ? AND cid = ?', [user.id, req.params.cid]);
+  if (!old || Number(old.deleted) === 1) return res.redirect(303, riderUrl(req, user.id, { msg: 'missing' }));
+  const b = req.body || {};
+  const now = nowIso();
+  const e = validEntry({
+    cid: old.cid, type: b.type, amount: b.amount, platform: (b.platform || '').trim(), category: (b.category || '').trim(),
+    text: b.text || '', ts: new Date(old.ts).toISOString(), day: b.day, deleted: false, updatedAt: now,
+  });
+  if (!e) return res.redirect(303, riderUrl(req, user.id, { err: 'Check the entry: type, an amount above 0 and a valid day are needed.' }));
+  const ok = await state.db.adminUpdateEntry(user.id, old.cid, e, now);
+  return res.redirect(303, riderUrl(req, user.id, { msg: ok ? 'saved' : 'missing' }));
+});
+
+app.post('/admin/rider/:id/entry/:cid/delete', adminForm, adminAuth, async (req, res) => {
+  const user = await adminRider(req, res);
+  if (!user) return res.headersSent ? undefined : res.status(404).json({ error: 'not found' });
+  const ok = await state.db.adminDeleteEntry(user.id, req.params.cid, nowIso());
+  return res.redirect(303, riderUrl(req, user.id, { msg: ok ? 'deleted' : 'missing' }));
+});
+
+app.post('/admin/rider/:id/delete', adminForm, adminAuth, async (req, res) => {
+  const user = await adminRider(req, res);
+  if (!user) return res.headersSent ? undefined : res.status(404).json({ error: 'not found' });
+  if (req.body?.confirm !== 'yes') return res.redirect(303, riderUrl(req, user.id, { msg: 'confirm' }));
+  await state.db.deleteUser(user.id);
+  return res.redirect(303, `/admin?${keyQ(req)}`);
 });
 
 app.use(express.static(path.join(__dirname, 'public')));

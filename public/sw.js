@@ -8,7 +8,7 @@
 //   /api/*, /r/* (receipts), /admin     -> never cached, always live
 // Bump VERSION whenever app files change so phones drop the old cache.
 
-const VERSION = 'v24';
+const VERSION = 'v25';
 const CACHE = `veloce-${VERSION}`;
 const FONT_CACHE = 'veloce-fonts';
 
@@ -23,6 +23,8 @@ const APP_SHELL = [
   './js/storage.js',
   './js/sync.js',
   './js/voice.js',
+  './js/ask.js',
+  './js/deliveries.js',
   './manifest.json',
   './img/mark.svg',
   './img/intro-bg.jpg',
@@ -42,7 +44,7 @@ const APP_SHELL = [
 
 const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
 const IMAGE_EXT = /\.(png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf)$/i; // images and font files: cache first
-const LIVE_ONLY = //(api|r)/|/admin(/|$)/; // server data: never cached
+const LIVE_ONLY = /\/(api|r)\/|\/admin(\/|$)/; // server data: never cached
 const scopeUrl = (path) => new URL(path, self.registration.scope).href;
 
 self.addEventListener('install', (event) => {

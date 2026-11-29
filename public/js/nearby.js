@@ -127,6 +127,7 @@ async function nominatim(params) {
   const q = new URLSearchParams({ format: 'jsonv2', limit: '8', ...params });
   return getJSON(`https://nominatim.openstreetmap.org/search?${q}`, {}, 7000);
 }
+export const nominatimSearch = (params) => nominatim(params);
 const NOM_TERM = { fuel: 'fuel', hospital: 'hospital', atm: 'atm', toilet: 'toilets', puncture: 'tyres', police: 'police' };
 const OVP_TAG = {
   fuel: '[amenity=fuel]', hospital: '[amenity~"hospital|clinic"]', atm: '[amenity=atm]', toilet: '[amenity=toilets]',
@@ -214,6 +215,55 @@ export async function findNearby(kind, here) {
   }
 
   list = list.map((p) => ({ ...p, dist: haversine(here, p) })).sort((a, b) => a.dist - b.dist).slice(0, 5);
+  cache.set(key, { at: Date.now(), list });
+  return list;
+}
+
+// ---------- wider search for the Sarvam helper: more place types, any centre, radius up to 100 km ----------
+const NOM_TERM2 = {
+  ...NOM_TERM, hotel: 'hotel', food: 'restaurant', tea: 'cafe', pharmacy: 'pharmacy', parking: 'parking',
+  ev_charging: 'charging station', mechanic: 'motorcycle repair',
+};
+const OVP_TAG2 = {
+  ...OVP_TAG, hotel: '[tourism~"hotel|guest_house|motel|hostel"]', food: '[amenity~"restaurant|fast_food|food_court"]',
+  tea: '[amenity=cafe]', pharmacy: '[amenity=pharmacy]', parking: '[amenity~"parking|motorcycle_parking"]',
+  ev_charging: '[amenity=charging_station]', mechanic: '[shop~"motorcycle_repair|car_repair|tyres|motorcycle"]',
+};
+// Nearest places around `center` ({lat, lon}) within radiusKm, sorted by distance from the centre.
+// Starts small and widens, so "hotel within 50 km" still finds the closest one first.
+export async function findPlaces({ kind, query, center, radiusKm = 5 }) {
+  const r = Math.min(100, Math.max(1, Number(radiusKm) || 5));
+  const term = (kind && kind !== 'other' && NOM_TERM2[kind]) || String(query || '').trim();
+  if (!term || !center) return [];
+  const key = `p:${term}:${r}:${center.lat.toFixed(3)},${center.lon.toFixed(3)}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < 120e3) return hit.list;
+  const steps = [...[3, 10, 30].filter((km) => km < r), r];
+  let list = null;
+  for (const km of steps) {
+    try {
+      const d = km / 111;
+      const vb = `${center.lon - d},${center.lat + d},${center.lon + d},${center.lat - d}`;
+      const res = await nominatim({ q: term, viewbox: vb, bounded: '1', limit: '15' });
+      list = res.map((x) => ({ name: x.name || nameOf(x.extratags, x.display_name.split(',')[0]), lat: +x.lat, lon: +x.lon }))
+        .map((p) => ({ ...p, dist: haversine(center, p) })).filter((p) => p.dist <= r * 1000);
+      if (list.length) break;
+    } catch { list = null; break; }
+  }
+  if ((!list || !list.length) && OVP_TAG2[kind]) {
+    const around = Math.min(r, 25) * 1000;
+    for (const server of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+      try {
+        const q = `[out:json][timeout:10];nwr(around:${around},${center.lat},${center.lon})${OVP_TAG2[kind]};out center 20;`;
+        const j = await getJSON(server, { method: 'POST', body: `data=${encodeURIComponent(q)}`, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 11000);
+        list = (j.elements || []).map((e) => ({ name: nameOf(e.tags), lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon }))
+          .filter((x) => x.lat != null).map((p) => ({ ...p, dist: haversine(center, p) }));
+        break;
+      } catch { list = null; }
+    }
+  }
+  if (!list) throw Object.assign(new Error('search failed'), { code: 'net' });
+  list = list.sort((a, b) => a.dist - b.dist).slice(0, 5);
   cache.set(key, { at: Date.now(), list });
   return list;
 }

@@ -79,6 +79,14 @@ function schema(pg) {
       trips INTEGER NOT NULL,
       created_at ${T} NOT NULL
     )`,
+    // Sarvam /api/ask usage per IST day (all-time = SUM over days).
+    `CREATE TABLE IF NOT EXISTS ask_usage (
+      day TEXT PRIMARY KEY,
+      asks INTEGER NOT NULL DEFAULT 0,
+      input_tokens BIGINT NOT NULL DEFAULT 0,
+      output_tokens BIGINT NOT NULL DEFAULT 0,
+      failures INTEGER NOT NULL DEFAULT 0
+    )`,
   ];
 }
 
@@ -327,6 +335,43 @@ export async function openDb({ url = process.env.DATABASE_URL, dataDir = process
       return { ...r, earned: num(r.earned), spent: num(r.spent), trips: num(r.trips) };
     },
 
+    // ----- Sarvam ask usage -----
+    async getAskDay(day) {
+      const r = await one('SELECT * FROM ask_usage WHERE day = ?', [day]);
+      return { day, asks: num(r?.asks), inputTokens: num(r?.input_tokens), outputTokens: num(r?.output_tokens), failures: num(r?.failures) };
+    },
+    // Adds to the day's counters (creates the row on the first ask of the day).
+    addAskUsage: (day, u) => run(
+      `INSERT INTO ask_usage (day, asks, input_tokens, output_tokens, failures) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (day) DO UPDATE SET asks = ask_usage.asks + excluded.asks,
+         input_tokens = ask_usage.input_tokens + excluded.input_tokens,
+         output_tokens = ask_usage.output_tokens + excluded.output_tokens,
+         failures = ask_usage.failures + excluded.failures`,
+      [day, u.asks || 0, u.inputTokens || 0, u.outputTokens || 0, u.failures || 0],
+    ),
+    async askTotals() {
+      const r = await one(`SELECT COALESCE(SUM(asks), 0) AS asks, COALESCE(SUM(input_tokens), 0) AS input_tokens,
+        COALESCE(SUM(output_tokens), 0) AS output_tokens, COALESCE(SUM(failures), 0) AS failures FROM ask_usage`);
+      return { asks: num(r?.asks), inputTokens: num(r?.input_tokens), outputTokens: num(r?.output_tokens), failures: num(r?.failures) };
+    },
+
+    // ----- admin edits -----
+    // Admin changes get fresh updated_at and synced_at, so the rider's phone takes them on its next sync
+    // (last write wins). Deletes are soft for the same reason: a hard delete would be re-uploaded.
+    async adminEntries(userId, limit = 200) {
+      const rows = await all('SELECT * FROM entries WHERE user_id = ? ORDER BY ts DESC, cid LIMIT ?', [userId, limit]);
+      return rows.map(entryOut);
+    },
+    adminUpdateEntry: async (userId, cid, e, now) => (await run(
+      `UPDATE entries SET type = ?, amount = ?, platform = ?, category = ?, text = ?, day = ?, updated_at = ?, synced_at = ?
+       WHERE user_id = ? AND cid = ?`,
+      [e.type, e.amount, e.platform, e.category, e.text, e.day, now, now, userId, cid],
+    )).changes > 0,
+    adminDeleteEntry: async (userId, cid, now) => (await run(
+      'UPDATE entries SET deleted = 1, updated_at = ?, synced_at = ? WHERE user_id = ? AND cid = ? AND deleted = 0',
+      [now, now, userId, cid],
+    )).changes > 0,
+
     // ----- admin -----
     async adminStats(todayStartIso) {
       const count = async (sql, params = []) => num((await one(sql, params))?.n);
@@ -340,7 +385,7 @@ export async function openDb({ url = process.env.DATABASE_URL, dataDir = process
     },
     async latestRiders(limit = 50) {
       const rows = await all(
-        `SELECT u.name, u.phone_masked, u.lang, u.created_at, u.last_seen_at,
+        `SELECT u.id, u.name, u.phone_masked, u.lang, u.created_at, u.last_seen_at,
            (SELECT COUNT(*) FROM entries e WHERE e.user_id = u.id AND e.deleted = 0) AS entry_count
          FROM users u ORDER BY u.created_at DESC LIMIT ?`,
         [limit],

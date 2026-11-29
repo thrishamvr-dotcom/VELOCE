@@ -4,6 +4,7 @@
 // Web limits: the screen stays on (Wake Lock) and Veloce must stay open; listening pauses while Veloce speaks.
 
 import { nearbyIntent, answerNearby, getPosition, geocode, routeInfo, sayDist, sayMin, mapsLink, fetchLiveNavigationRoute } from './nearby.js';
+import { answerAsk, QUESTION, PLACE_CUE } from './ask.js';
 
 // [0 title, 1 listening, 2 speaking, 3 paused, 4 pause mic, 5 resume mic, 6 end ride, 7 hint,
 //  8 started (spoken), 9 paused (spoken), 10 cancelled, 11 no mic support]
@@ -702,7 +703,13 @@ async function handle(text) {
   if (ctx.sosActive()) return; // the SOS screen listens for "I'm okay" itself
   const hasNumber = /\d/.test(text);
   const near = nearbyIntent(text, { rideTo: ctx.place });
-  if (near && !(hasNumber && near.type === 'place')) {
+  const placeCue = near?.type === 'place' && PLACE_CUE.test(text);
+  if (near && !placeCue && !(hasNumber && near.type === 'place')) {
+    await answerNearby(near, { lang, talk: ctx.talk, el: ctx.el, panel: showCard });
+    return;
+  }
+  if (placeCue) {
+    if (await askRide(text)) return;
     await answerNearby(near, { lang, talk: ctx.talk, el: ctx.el, panel: showCard });
     return;
   }
@@ -712,8 +719,23 @@ async function handle(text) {
   if (NEXT_TURN_WORDS.test(text)) { st.advanceStep?.(); return; }
   if (REPEAT_WORDS.test(text)) { st.repeatStep?.(); return; }
   if (ctx.onSummaryWords(text)) { ctx.onSummary(); return; }
+  // A real question goes to Sarvam ("nearest hotel within 50 km", "helmet compulsory for pillion?")
+  if (QUESTION.test(text) && (await askRide(text))) return;
   if (hasNumber && (await ctx.onEntryText(text))) return;
   // Anything else (traffic noise, a passer-by) is ignored quietly: no "didn't get that" every few seconds
+}
+
+// One Sarvam question at a time, at most one every 5 s (noise mustn't spend credits). false = not asked / no backend.
+async function askRide(text) {
+  if (!st || st.asking || Date.now() - (st.lastAsk || 0) < 5000) return false;
+  st.asking = true; st.lastAsk = Date.now();
+  const s = st;
+  try {
+    return await answerAsk(text, {
+      lang: s.ctx.lang, talk: s.ctx.talk, el: s.ctx.el, panel: showCard, rideTo: s.ctx.place,
+      onThinking: (on) => { s.orb.classList.toggle('thinking', on); },
+    });
+  } finally { s.asking = false; }
 }
 
 // Distance left to the destination, refreshed every 2 minutes

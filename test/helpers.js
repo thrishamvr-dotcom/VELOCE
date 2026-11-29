@@ -18,9 +18,10 @@ export async function startServer() {
   let ipN = 0;
 
   // Each helper call can pretend to be a different client IP, so the per-IP limits don't leak between tests.
-  async function req(method, url, { body, token, ip, headers = {} } = {}) {
+  async function req(method, url, { body, token, ip, headers = {}, redirect = 'follow' } = {}) {
     const res = await fetch(base + url, {
       method,
+      redirect,
       headers: {
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
