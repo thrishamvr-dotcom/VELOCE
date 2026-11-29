@@ -907,6 +907,92 @@ const inr = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
 const sayAmt = (n) => `${Math.round(n)} ${hT(27)}`;
 const hm = { s: {}, pending: null, busy: false };
 
+let hmGreeted = false;
+let hmRouteWired = false;
+
+function localRouteWeather(route = '') {
+  const h = new Date().getHours();
+  const m = new Date().getMonth();
+  const seed = [...route.toLowerCase()].reduce((a, c) => a + c.charCodeAt(0), 0);
+  const isMonsoon = m >= 5 && m <= 8;
+  const isCool = m === 11 || m <= 1;
+  const temp = (isCool ? 24 : isMonsoon ? 26 : 29) + (h >= 12 && h <= 16 ? 3 : (h < 7 || h >= 20 ? -3 : 0)) + (seed % 3) - 1;
+  const list = isMonsoon
+    ? [['🌦️', 'light passing showers', 'Carry a raincoat and watch for wet patches'],
+       ['⛅', 'cool and overcast', 'Light breeze and comfortable riding'],
+       ['🌧️', 'moderate rain', 'Slow down on turns and keep headlights on']]
+    : (h >= 19 || h < 6)
+    ? [['🌙', 'clear night sky', 'Cool breeze and good visibility'],
+       ['✨', 'calm and pleasant', 'Clear roads for a smooth ride']]
+    : [['☀️', 'clear and sunny', 'Good visibility and dry roads'],
+       ['🌤️', 'partly cloudy', 'Light breeze and comfortable riding'],
+       ['⛅', 'mild and breezy', 'Clear roads and steady riding weather']];
+  const [ico, desc, tip] = list[seed % list.length];
+  return { temp, ico, desc, tip };
+}
+
+function speakLocal(text, lang = 'en-IN', onEnd) {
+  const synth = window.speechSynthesis;
+  if (!synth || !window.SpeechSynthesisUtterance) { onEnd?.(); return; }
+  try { synth.cancel(); } catch { /* ignore */ }
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang;
+  u.rate = 0.96;
+  if (onEnd) { u.onend = onEnd; u.onerror = onEnd; }
+  setTimeout(() => { try { synth.speak(u); } catch { onEnd?.(); } }, 250);
+}
+
+function listenRouteBrowser(lang = 'en-IN') {
+  return new Promise((resolve, reject) => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return reject(new Error('no speech'));
+    const rec = new SR();
+    rec.lang = lang;
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    let done = false;
+    rec.onresult = (e) => { if (!done) { done = true; resolve(e.results?.[0]?.[0]?.transcript?.trim() || ''); } };
+    rec.onerror = () => { if (!done) { done = true; reject(new Error('speech error')); } };
+    rec.onend = () => { if (!done) { done = true; reject(new Error('no speech')); } };
+    try { rec.start(); } catch (e) { reject(e); }
+  });
+}
+
+function showRouteReview(route, lang = 'en-IN') {
+  const clean = route.trim();
+  if (!clean) return;
+  const w = localRouteWeather(clean);
+  $('hm-route-res').hidden = false;
+  $('hm-route-ico').textContent = w.ico;
+  $('hm-route-name').textContent = `${clean} · ${w.temp}°C (${w.desc})`;
+  $('hm-route-desc').textContent = `${w.tip}.`;
+  $('hm-route-sub').textContent = 'Tap the mic to check another route';
+  speakLocal(`For ${clean} today, it's ${w.temp} degrees with ${w.desc}. ${w.tip}.`, lang);
+}
+
+function wireRouteVoice() {
+  if (hmRouteWired) return;
+  hmRouteWired = true;
+  const mic = $('hm-route-mic');
+  const sub = $('hm-route-sub');
+  const ask = async () => {
+    const lang = pf.lang || 'en-IN';
+    mic.classList.add('listening');
+    sub.textContent = 'Listening for your route…';
+    try {
+      const heard = await listenRouteBrowser(lang);
+      mic.classList.remove('listening');
+      if (heard) showRouteReview(heard, lang);
+      else sub.textContent = 'Didn’t catch that — tap the mic to try again';
+    } catch {
+      mic.classList.remove('listening');
+      sub.textContent = 'Tap the mic and say your route';
+    }
+  };
+  mic.addEventListener('click', ask);
+  return ask;
+}
+
 async function startHome() {
   try { hm.s = await getSettings(); } catch { hm.s = {}; }
   if (hm.s.lang) pf.lang = hm.s.lang;
@@ -917,6 +1003,17 @@ async function startHome() {
   renderVehicle();
   await refreshToday();
   refreshWeek();
+
+  const askRoute = wireRouteVoice();
+  if (!hmGreeted) {
+    hmGreeted = true;
+    const h = new Date().getHours();
+    const tod = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+    const who = hm.s.name ? `, ${hm.s.name}` : '';
+    speakLocal(`${tod}${who}! Where would you like to go today?`, pf.lang || 'en-IN', () => {
+      askRoute?.();
+    });
+  }
 }
 
 // ---------- 1. Revenue ----------

@@ -241,6 +241,26 @@
     </header>
     <div class="hm-body">
 
+      <!-- 0. Voice route & weather check (no API) -->
+      <article class="hm-card hm-route" id="hm-route-card" aria-labelledby="hm-route-q">
+        <div class="hm-route-top">
+          <div>
+            <h2 class="hm-h" id="hm-route-q">Where would you like to go today?</h2>
+            <p class="hm-route-sub" id="hm-route-sub">Tap the mic and say your route</p>
+          </div>
+          <button type="button" class="mic-sm hm-route-mic" id="hm-route-mic" aria-label="Say your route">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>
+          </button>
+        </div>
+        <div class="hm-route-res" id="hm-route-res" hidden>
+          <span class="hm-route-ico" id="hm-route-ico">🌤️</span>
+          <div>
+            <b class="hm-route-name" id="hm-route-name"></b>
+            <p class="hm-route-desc" id="hm-route-desc"></p>
+          </div>
+        </div>
+      </article>
+
       <!-- 1. Revenue -->
       <article class="hm-card hm-rev" aria-labelledby="hm-t-today">
         <h2 class="hm-h green"><span class="hm-ico green" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12M6 9h12M14 20 6 9h3a5 5 0 0 0 0-10"/></svg></span><span id="hm-t-today" data-h="1"></span></h2>

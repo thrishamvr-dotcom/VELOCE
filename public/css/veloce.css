@@ -534,3 +534,13 @@ body, button, input, .lang { font-family: var(--font); }
 .vc-btns button:last-child { grid-column: span 2; background: #2F6BD8; }
 .vc-close { width: 100%; margin-top: 10px; background: #F2F3F7; color: #111318; }
 #vc-out { min-height: 22px; margin: 12px 0 0; font-weight: 700; font-size: 15px; }
+
+/* ===== Home voice route & weather card (no API) ===== */
+.hm-route { padding: 14px 16px; }
+.hm-route-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hm-route-sub { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.hm-route-mic.listening { background: #1F4C78; color: #fff; box-shadow: 0 0 0 6px rgba(31,76,120,.16); }
+.hm-route-res { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #EEF4FA; }
+.hm-route-ico { font-size: 24px; line-height: 1.1; }
+.hm-route-name { display: block; font-size: 14px; color: #1F4C78; }
+.hm-route-desc { margin: 3px 0 0; font-size: 13px; line-height: 1.4; color: #111318; }
