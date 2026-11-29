@@ -30,6 +30,27 @@ const MUTE_WORDS = /mic (off|band)|stop listening|be quiet|chup|माइक ब
 const NEXT_TURN_WORDS = /\b(next|turn|ahead|forward|after\s*this|agla|kahan\s*mudna)\b|അടുത്തത്|എങ്ങോട്ട്|തിരിയണം|അടുത്ത\s*ടേൺ|आगे|अगला|किधर|कहाँ\s*मुड़ना|அடுத்து|எங்கே\s*திரும்ப|ಮುಂದೆ|తర్వాత|পরের/i;
 const REPEAT_WORDS = /\b(repeat|again|say\s*again)\b|വീണ്ടും|ഒന്നുകൂടി|പറയൂ|फिरसे|दोबारा|फिर\s*बोलो|மீண்டும்|ಮತ್ತೊಮ್ಮೆ|మళ్లీ|আবার/i;
 
+function playNavChime() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+    osc.frequency.setValueAtTime(587.33, now); // D5
+    osc.frequency.setValueAtTime(880.00, now + 0.12); // A5
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.35);
+    setTimeout(() => { try { ctx.close(); } catch {} }, 450);
+  } catch {}
+}
+
 const NAV_STEPS = {
   'ml-IN': (place) => [
     {
@@ -37,14 +58,14 @@ const NAV_STEPS = {
       dist: '400 m',
       txt: 'പ്രധാന റോഡിലൂടെ നേരെ പോവുക',
       next: `അടുത്തത്: ${place} സിഗ്നൽ ജംഗ്ഷനിൽ ഇടത്തോട്ട് തിരിയുക`,
-      spoken: `യാത്ര ആരംഭിക്കുന്നു. പ്രധാന റോഡിലൂടെ 400 മീറ്റർ നേരെ പോവുക. അടുത്ത ജംഗ്ഷനിൽ ഇടത്തോട്ട് തിരിയുക.`
+      spoken: `${place}-ലേക്ക് യാത്ര ആരംഭിക്കുന്നു. പ്രധാന റോഡിലൂടെ 400 മീറ്റർ നേരെ പോവുക.`
     },
     {
       ico: '↰',
       dist: '150 m',
       txt: `${place} റോഡിലേക്ക് ഇടത്തോട്ട് തിരിയുക`,
       next: 'അടുത്തത്: ഹൈവേയിലൂടെ 1.8 കി.മീ നേരെ',
-      spoken: `അടുത്ത സിഗ്നൽ ജംഗ്ഷനിൽ നിന്ന് ഇടത്തോട്ട് തിരിയുക. തുടർന്ന് ഹൈവേയിലേക്ക് പ്രവേശിക്കുക.`
+      spoken: `ശ്രദ്ധിക്കുക. അടുത്ത സിഗ്നൽ ജംഗ്ഷനിൽ നിന്ന് ഇടത്തോട്ട് തിരിയുക.`
     },
     {
       ico: '⬆️',
@@ -74,21 +95,21 @@ const NAV_STEPS = {
       dist: '150 m',
       txt: 'Turn left at upcoming signal',
       next: 'Next: Continue straight for 1.8 km',
-      spoken: `At the upcoming signal junction, turn left towards ${place}.`
+      spoken: `In 150 meters, turn left at the upcoming signal junction towards ${place}.`
     },
     {
       ico: '⬆️',
       dist: '1.8 km',
       txt: 'Continue straight on main road',
       next: 'Next: Turn right in 200 meters',
-      spoken: 'Continue straight for 1.8 kilometers. Road is clear.'
+      spoken: 'Continue straight on highway for 1.8 kilometers. Road is clear.'
     },
     {
       ico: '↱',
       dist: '200 m',
       txt: `Turn right. Arrived at ${place}`,
       next: 'Trip completed safely',
-      spoken: `In 200 meters, turn right. You have arrived at ${place}. Safe parking!`
+      spoken: `In 200 meters, turn right. You have arrived at ${place} on your left. Safe parking!`
     }
   ],
   'hi-IN': (place) => [
@@ -104,7 +125,7 @@ const NAV_STEPS = {
       dist: '150 m',
       txt: 'सिग्नल से बाएं मुड़ें',
       next: 'आगे: 1.8 किमी सीधे बढ़ें',
-      spoken: `आगे सिग्नल जंक्शन से ${place} की ओर बाएं मुड़ें।`
+      spoken: `150 मीटर में आगे सिग्नल जंक्शन से ${place} की ओर बाएं मुड़ें।`
     },
     {
       ico: '⬆️',
@@ -118,7 +139,7 @@ const NAV_STEPS = {
       dist: '200 m',
       txt: `दाएं मुड़ें। ${place} पहुंच गए`,
       next: 'यात्रा संपन्न',
-      spoken: `200 मीटर में दाएं मुड़ें। आप ${place} पहुंच चुके हैं।`
+      spoken: `200 मीटर में दाएं मुड़ें। आप ${place} पहुंच चुके हैं। सुरक्षित पार्क करें!`
     }
   ],
   'ta-IN': (place) => [
@@ -134,14 +155,14 @@ const NAV_STEPS = {
       dist: '150 m',
       txt: 'சிக்னலில் இடதுபுறம் திரும்பவும்',
       next: 'அடுத்து: 1.8 கி.மீ நேராக செல்லவும்',
-      spoken: `அடுத்த சிக்னல் சந்திப்பில் ${place} நோக்கி இடதுபுறம் திரும்பவும்.`
+      spoken: `150 மீட்டரில் சிக்னல் சந்திப்பில் ${place} நோக்கி இடதுபுறம் திரும்பவும்.`
     },
     {
       ico: '⬆️',
       dist: '1.8 km',
       txt: 'நேராக செல்லவும்',
       next: 'அடுத்து: 200 மீட்டரில் வலதுபுறம்',
-      spoken: '1.8 கிலோமீட்டர் நேராக செல்லவும்.'
+      spoken: 'நெடுஞ்சாலையில் 1.8 கிலோமீட்டர் நேராக செல்லவும். சாலை சீராக உள்ளது.'
     },
     {
       ico: '↱',
@@ -186,11 +207,29 @@ export function openRideMode(ctx) {
   navDetails.append(navDist, navTxt, navNext);
   navMain.append(navIco, navDetails);
 
-  function advanceStep() {
+  let autoNavTimer = null;
+  let watchId = null;
+
+  function scheduleNextAutoTurn() {
+    clearTimeout(autoNavTimer);
+    if (stepIdx >= steps.length - 1) return;
+    // Auto-advance after 13s so voice automatically announces the next turn
+    autoNavTimer = setTimeout(() => {
+      if (!st || !st.active) return;
+      advanceStep(true);
+    }, 13000);
+  }
+
+  function advanceStep(isAuto = false) {
     if (stepIdx < steps.length - 1) {
       stepIdx += 1;
       updateNavUI();
-      ctx.talk(steps[stepIdx].spoken, lang);
+      playNavChime();
+      setTimeout(() => {
+        if (!st || !st.active) return;
+        ctx.talk(steps[stepIdx].spoken, lang);
+      }, 350);
+      scheduleNextAutoTurn();
     } else {
       ctx.talk(steps[stepIdx].spoken, lang);
     }
@@ -234,7 +273,7 @@ export function openRideMode(ctx) {
   root.append(top, navCard, orb, state, heard, card, hint, row);
   ctx.appRoot.append(root);
 
-  st = { ctx, root, orb, state, heard, card, info, pauseBtn, rec: null, active: true, paused: false, speaking: false, quickEnds: 0, startedAt: 0, wake: null, timer: null, dest: null, advanceStep, repeatStep: () => ctx.talk(steps[stepIdx].spoken, lang) };
+  st = { ctx, root, orb, state, heard, card, info, pauseBtn, rec: null, active: true, paused: false, speaking: false, quickEnds: 0, startedAt: 0, wake: null, timer: null, dest: null, autoNavTimer, watchId: null, advanceStep, repeatStep: () => { playNavChime(); setTimeout(() => ctx.talk(steps[stepIdx].spoken, lang), 350); } };
   orb.addEventListener('click', () => (st.paused ? resume() : null));
 
   // The app tells us when it starts/stops speaking, so we never listen to ourselves
@@ -247,7 +286,39 @@ export function openRideMode(ctx) {
   refreshInfo();
   st.timer = setInterval(refreshInfo, 120000);
   if (!SR) { setState('paused'); heard.textContent = rT(lang, 11); }
-  ctx.talk(steps[0].spoken, lang); // Speak turn 1 immediately into rider's ear!
+
+  // Announce turn 1 automatically with chime, then auto-advance on timer / movement!
+  playNavChime();
+  setTimeout(() => {
+    if (!st || !st.active) return;
+    ctx.talk(steps[0].spoken, lang);
+    scheduleNextAutoTurn();
+  }, 350);
+
+  // Live GPS movement auto-advance
+  if (navigator.geolocation) {
+    let lastLat = null;
+    let lastLng = null;
+    let distAcc = 0;
+    try {
+      st.watchId = navigator.geolocation.watchPosition((pos) => {
+        const { latitude, longitude } = pos.coords;
+        if (lastLat != null && lastLng != null) {
+          const dLat = (latitude - lastLat) * 111320;
+          const dLng = (longitude - lastLng) * 111320 * Math.cos(latitude * Math.PI / 180);
+          const d = Math.sqrt(dLat * dLat + dLng * dLng);
+          distAcc += d;
+          if (distAcc >= 120) {
+            distAcc = 0;
+            advanceStep(true);
+          }
+        }
+        lastLat = latitude;
+        lastLng = longitude;
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 });
+    } catch {}
+  }
+
   setTimeout(() => { if (st && !st.speaking) startRec(); }, 1500);
 }
 
@@ -257,6 +328,10 @@ export const rideTitle = (lang) => rT(lang, 0);
 export function closeRideMode() {
   if (!st) return;
   st.active = false;
+  clearTimeout(st.autoNavTimer);
+  if (st.watchId != null && navigator.geolocation) {
+    try { navigator.geolocation.clearWatch(st.watchId); } catch {}
+  }
   stopRec();
   clearInterval(st.timer);
   window.removeEventListener('veloce-speaking', st.onSpeak);
