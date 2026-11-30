@@ -478,7 +478,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=42').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=43').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -1457,7 +1457,7 @@ async function showRouteReview(route, lang = 'en-IN') {
 let homeVoiceActive = false;
 let homeRec = null;
 
-window.addEventListener('veloce-speaking', (e) => { if (!e.detail && homeVoiceActive) setTimeout(runHomeVoice, 150); }); // mic back fast so the rider's first words aren't lost
+window.addEventListener('veloce-speaking', (e) => { if (!e.detail && homeVoiceActive) setTimeout(runHomeVoice, 400); });
 function startDashboardVoice() {
   if (homeVoiceActive) return;
   homeVoiceActive = true;
@@ -1515,10 +1515,10 @@ function runHomeVoice() {
     }
   };
 
-  rec.onstart = () => { if (homeRec === rec) $('hm-orb')?.classList.add('listening'); }; // glow = really listening
   try {
     homeRec = rec;
     rec.start();
+    $('hm-orb')?.classList.add('listening');
     if ($('hm-state')) $('hm-state').textContent = hT(7);
   } catch {
     homeRec = null;
