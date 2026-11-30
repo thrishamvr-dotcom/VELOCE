@@ -563,6 +563,31 @@ api.post('/receipt', auth, async (req, res) => {
   return res.json({ ok: true, id, url: `/r/${id}` });
 });
 
+// Automated Outbound Voice Call (Twilio Voice)
+async function triggerOutboundVoiceCall({ to, who, where, vehicleNo }) {
+  const sid = process.env.TWILIO_ACCOUNT_SID;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  const from = process.env.TWILIO_PHONE_NUMBER;
+  if (!sid || !token || !from || !to) return false;
+  try {
+    const safeWho = String(who).replace(/[<>&"']/g, ' '); // the rider's name goes inside XML
+    const twiml = `<Response><Say voice="Polly.Aditi">Emergency alert from Veloce! Rider ${safeWho} needs immediate assistance. An accident or emergency has been reported. Live GPS location has been sent to your phone via SMS. Please check your messages and assist now.</Say></Response>`;
+    const params = new URLSearchParams({ To: to, From: from, Twiml: twiml });
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Basic ' + Buffer.from(`${sid}:${token}`).toString('base64'),
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('Twilio voice call error:', err?.message);
+    return false;
+  }
+}
+
 // POST /api/sos {lat, lng} -> {sent:true} | {sent:false, reason}
 api.post('/sos', auth, async (req, res) => {
   const coord = (v, max) => (v == null || v === '' ? null : (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= max ? Number(v) : undefined));
@@ -573,13 +598,22 @@ api.post('/sos', auth, async (req, res) => {
   await state.db.addSos({ id: crypto.randomUUID(), userId: u.id, lat, lng, ts: nowIso() });
 
   if (!smsKey()) return res.json({ ok: true, sent: false, reason: 'key not set' });
-  const numbers = profileOut(u).contacts.map((c) => c.phone.slice(3));
+  const contacts = profileOut(u).contacts || [];
+  const numbers = contacts.map((c) => c.phone.slice(3));
   if (!numbers.length) return res.json({ ok: true, sent: false, reason: 'no contacts' });
   if (!allow(`sos:${u.id}`, 5, 10 * 60e3)) return res.status(429).json({ ok: true, sent: false, reason: 'too many SOS messages, call instead' });
   const where = lat != null && lng != null ? `https://maps.google.com/?q=${lat.toFixed(5)},${lng.toFixed(5)}` : 'location not available';
   const who = u.name || 'a Veloce rider';
   const message = `SOS from ${who}. Needs help now. Location: ${where}${u.vehicle_no ? ` Vehicle: ${u.vehicle_no}` : ''} - Veloce`;
+  // 1. Fast2SMS automated SMS
   const sent = await fast2sms({ route: 'q', message, language: 'english', flash: 0, numbers: numbers.join(',') });
+
+  // 2. Automated Phone Call to primary emergency contact
+  const primaryPhone = contacts[0]?.phone;
+  if (primaryPhone) {
+    triggerOutboundVoiceCall({ to: primaryPhone, who, where, vehicleNo: u.vehicle_no }).catch(() => {});
+  }
+
   return res.json(sent ? { ok: true, sent: true } : { ok: true, sent: false, reason: 'sms failed' });
 });
 

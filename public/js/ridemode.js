@@ -3,7 +3,7 @@
 // "bachao" (SOS, cancel by voice), "pahunch gaya" (ride done -> asks the earnings).
 // Web limits: the screen stays on (Wake Lock) and Veloce must stay open; listening pauses while Veloce speaks.
 
-import { nearbyIntent, answerNearby, getPosition, geocode, routeInfo, sayDist, sayMin, mapsLink, fetchLiveNavigationRoute, noteFix } from './nearby.js';
+import { nearbyIntent, answerNearby, getPosition, geocode, routeInfo, sayDist, sayMin, mapsLink, fetchLiveNavigationRoute, noteFix, haversine } from './nearby.js';
 import { answerAsk, QUESTION, PLACE_CUE } from './ask.js';
 import { startHeadset, stopHeadset } from './headset.js';
 
@@ -199,14 +199,31 @@ function describeManeuver(maneuver, roadName, distStr, lang, isLast, place, tota
 }
 
 function buildRealSteps(routeData, place, lang) {
+  const destCoords = routeData?.destCoords || null;
   if (!routeData || !routeData.steps || !routeData.steps.length) {
-    const totalDist = formatRoadDistance(routeData?.totalMetres || 3000, lang);
-    const dur = formatRoadDuration(routeData?.totalSeconds || 600, lang);
-    const stepsFn = NAV_STEPS[lang] || NAV_STEPS['en-IN'];
-    const fb = stepsFn(place);
-    fb[0].dist = totalDist;
-    fb[0].txt = `${place} (${totalDist} · ${dur})`;
-    return fb;
+    const totalM = routeData?.totalMetres || 3000;
+    const totalDist = formatRoadDistance(totalM, lang);
+    const dur = formatRoadDuration(routeData?.totalSeconds || Math.round(totalM / 1000 / 40 * 3600), lang);
+    return [
+      {
+        ico: '⬆️',
+        dist: totalDist,
+        txt: `Proceed towards ${place} (${totalDist} · ${dur})`,
+        next: `Next: Arrive at ${place}`,
+        spoken: `Route to ${place} calculated. ${totalDist}, about ${dur}. Follow the main road straight ahead.`,
+        rawDistance: totalM,
+        targetCoords: destCoords
+      },
+      {
+        ico: '🏁',
+        dist: '0 m',
+        txt: `Arrive at ${place}`,
+        next: 'Trip complete',
+        spoken: `You have arrived at ${place}. Safe parking!`,
+        rawDistance: 0,
+        targetCoords: destCoords
+      }
+    ];
   }
 
   const raw = routeData.steps;
@@ -264,13 +281,17 @@ function buildRealSteps(routeData, place, lang) {
       nextTxt = lang === 'ml-IN' ? 'ലക്ഷ്യസ്ഥാനത്ത് എത്തിച്ചേർന്നു' : 'Destination reached';
     }
 
+    const loc = s.maneuver?.location;
+    const targetCoords = (loc && loc.length >= 2) ? { lat: loc[1], lon: loc[0] } : destCoords;
+
     out.push({
       ico,
       dist: distStr,
       txt: desc.txt,
       next: nextTxt,
       spoken: desc.spoken,
-      rawDistance: s.distance || 0
+      rawDistance: s.distance || 0,
+      targetCoords
     });
   }
 
@@ -570,7 +591,11 @@ export function openRideMode(ctx) {
         playNavChime();
         setTimeout(() => {
           if (!st || !st.active) return;
-          ctx.talk(steps[0].spoken, lang);
+          const startAsk = lang === 'ml-IN' ? `${ctx.place}-ലേക്ക് വഴി റെഡി. ${distStr}, ${durStr}. യാത്ര തുടങ്ങിയോ? 'Start ride' എന്ന് പറയുക അല്ലെങ്കിൽ വണ്ടി എടുക്കുക.`
+            : lang === 'hi-IN' ? `${ctx.place} का रास्ता तैयार है। ${distStr}, ${durStr}। क्या आपने चलना शुरू किया? 'राइड शुरू' बोलें या चलना शुरू करें।`
+            : `Route to ${ctx.place} ready. ${distStr}, ${durStr}. Have you started riding? Say 'Start ride' or begin rolling to follow live.`;
+          st.lastPrompt = startAsk;
+          ctx.talk(`${startAsk} ${steps[0].spoken}`, lang);
           scheduleReassurance();
         }, 350);
         return;
@@ -581,7 +606,9 @@ export function openRideMode(ctx) {
     playNavChime();
     setTimeout(() => {
       if (!st || !st.active) return;
-      ctx.talk(steps[0].spoken, lang);
+      const startAsk = `Route to ${ctx.place} ready. Have you started riding? Say 'Start ride' or begin rolling to follow live.`;
+      st.lastPrompt = startAsk;
+      ctx.talk(`${startAsk} ${steps[0].spoken}`, lang);
       scheduleReassurance();
     }, 350);
   }).catch(() => {
@@ -595,36 +622,66 @@ export function openRideMode(ctx) {
     }, 350);
   });
 
-  // Real-time GPS movement synchronization: advances ONLY when real distance is covered
+  // Real-time GPS movement synchronization: advances ONLY when real coordinate distance is covered
   if (navigator.geolocation) {
     let lastLat = null;
     let lastLng = null;
+    let lastTime = Date.now();
+    let totalTraveled = 0;
     try {
       st.watchId = navigator.geolocation.watchPosition((pos) => {
-        const { latitude, longitude } = pos.coords;
+        const { latitude, longitude, speed } = pos.coords;
         noteFix(latitude, longitude); // keeps answers instant (no waiting for a new GPS fix)
+        const now = Date.now();
+        const dt = Math.max(0.5, (now - lastTime) / 1000);
+        lastTime = now;
+
         if (lastLat != null && lastLng != null) {
           const dLat = (latitude - lastLat) * 111320;
           const dLng = (longitude - lastLng) * 111320 * Math.cos(latitude * Math.PI / 180);
           const d = Math.sqrt(dLat * dLat + dLng * dLng);
-          // Only track actual movement (filters standstill GPS drift < 3m, ignores GPS jump errors > 300m)
-          if (d >= 3 && d < 300) {
+
+          // Only track actual movement (filters standstill GPS drift < 2.5m, ignores GPS jump errors > 300m)
+          if (d >= 2.5 && d < 300) {
             stepDistCovered += d;
-            const targetDist = steps[stepIdx].rawDistance || 250;
-            const remaining = Math.max(0, targetDist - stepDistCovered);
+            totalTraveled += d;
+
+            const speedKmh = speed != null && speed >= 0 ? (speed * 3.6) : (d / dt * 3.6);
+
+            // Check if rider started moving:
+            if (!st.started) {
+              if (speedKmh > 4 || totalTraveled > 20) {
+                st.started = true;
+                playNavChime();
+                const startMsg = lang === 'ml-IN' ? 'റൈഡ് തുടങ്ങി! റൂട്ട് ലൈവായി പിന്തുടരുന്നു. സുരക്ഷിതമായി യാത്ര ചെയ്യുക.'
+                  : lang === 'hi-IN' ? 'राइड शुरू हो गई! रास्ता लाइव फॉलो कर रहे हैं। सुरक्षित यात्रा करें।'
+                  : 'Ride started! Following your route live. Have a safe ride!';
+                ctx.talk(startMsg, lang);
+              }
+            }
+
+            const currentStep = steps[stepIdx];
+            let remaining = 0;
+            if (currentStep?.targetCoords) {
+              // Real coordinate haversine distance to turn waypoint / destination
+              remaining = haversine({ lat: latitude, lon: longitude }, currentStep.targetCoords);
+            } else {
+              const targetDist = currentStep?.rawDistance || 250;
+              remaining = Math.max(0, targetDist - stepDistCovered);
+            }
 
             // Update remaining distance in HUD in real-time as the rider travels
             navDist.textContent = formatRoadDistance(remaining, lang);
 
-            // Trigger turn ONLY when the rider arrives within 35m of the turn waypoint!
-            if (remaining <= 35) {
+            // Trigger turn ONLY when the rider arrives within 40m of the actual waypoint!
+            if (remaining <= 40) {
               advanceStep(true);
             }
           }
         }
         lastLat = latitude;
         lastLng = longitude;
-      }, () => {}, { enableHighAccuracy: true, maximumAge: 3000, timeout: 8000 });
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 2000, timeout: 6000 });
     } catch {}
   }
 
@@ -751,6 +808,18 @@ async function handle(text) {
   if (SOS_WORDS.test(text)) { stopRec(); ctx.onSos(); return; }
   if (MUTE_WORDS.test(text)) { pause(true); return; }
   if (DONE_WORDS.test(text)) { endRide(); return; }
+  // "Start ride" confirms the rider is moving (after SOS / mute / done, so those always win)
+  const START_RIDE_WORDS = /\b(start\s*ride|start|shuru|chalo|ready|chalao|haan|yes)\b|शुरू|चलो|हाँ|തുടങ്ങൂ/i;
+  if (START_RIDE_WORDS.test(text) && !st.started) {
+    st.started = true;
+    playNavChime();
+    const m = lang === 'ml-IN' ? 'റൈഡ് തുടങ്ങി! റൂട്ട് ലൈവായി പിന്തുടരുന്നു. സുരക്ഷിതമായി യാത്ര ചെയ്യുക.'
+      : lang === 'hi-IN' ? 'राइड शुरू हो गई! रास्ता लाइव फॉलो कर रहे हैं। सुरक्षित यात्रा करें।'
+      : 'Ride started! Following your route live. Have a safe journey!';
+    st.lastPrompt = m;
+    ctx.talk(m, lang);
+    return;
+  }
   if (NEXT_TURN_WORDS.test(text)) { st.advanceStep?.(); return; }
   if (REPEAT_WORDS.test(text)) { st.repeatStep?.(); return; }
   if (ctx.onSummaryWords(text)) { ctx.onSummary(); return; }

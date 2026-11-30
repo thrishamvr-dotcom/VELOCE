@@ -478,7 +478,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=41').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=42').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -1762,6 +1762,73 @@ const SOS_I18N = {
   },
 };
 
+const CRASH_Q = {
+  'en-IN': 'Crash detected! Are you okay? 15 seconds countdown',
+  'hi-IN': 'दुर्घटना का पता चला! क्या आप ठीक हैं? 15 सेकंड का समय है',
+  'ml-IN': 'അപകടം കണ്ടെത്തി! നിങ്ങൾ സുരക്ഷിതനാണോ? 15 സെക്കൻഡ് ബാക്കി',
+  'ta-IN': 'விபத்து கண்டறியப்பட்டது! நீங்கள் நலமாக உள்ளீர்களா? 15 வினாடிகள்',
+  'te-IN': 'ప్రమాదం గుర్తించబడింది! మీరు బాగున్నారా? 15 సెకన్లు',
+  'kn-IN': 'ಅಪಘಾತ ಪತ್ತೆಯಾಗಿದೆ! ನೀವು ಆರಾಮವಾಗಿದ್ದೀರಾ? 15 ಸೆಕೆಂಡುಗಳು',
+  'bn-IN': 'দুর্ঘটনা শনাক্ত হয়েছে! আপনি কি ঠিক আছেন? ১৫ সেকেন্ড বাকি',
+  'mr-IN': 'अपघात आढळला! तुम्ही ठीक आहात का? 15 सेकंद शिल्लक',
+  'gu-IN': 'અકસ્માત જણાયો! શું તમે ઠીક છો? 15 સેકન્ડ',
+  'pa-IN': 'ਹਾਦਸਾ ਪਾਇਆ ਗਿਆ! ਕੀ ਤੁਸੀਂ ਠੀਕ ਹੋ? 15 ਸਕਿੰਟ'
+};
+
+let crashDetectionEnabled = true;
+let motionAttached = false;
+let lastCrashTrigger = 0;
+
+function setupCrashDetection() {
+  if (typeof window === 'undefined') return;
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    document.addEventListener('pointerdown', () => {
+      if (!motionAttached) {
+        DeviceMotionEvent.requestPermission().then((st) => {
+          if (st === 'granted') attachMotionListener();
+        }).catch(() => {});
+      }
+    }, { once: true });
+  } else if (typeof window.DeviceMotionEvent !== 'undefined') {
+    attachMotionListener();
+  }
+}
+
+function attachMotionListener() {
+  if (motionAttached) return;
+  motionAttached = true;
+  let shockDetected = false;
+  let shockTime = 0;
+
+  window.addEventListener('devicemotion', (e) => {
+    if (!crashDetectionEnabled || !$('sos-over')?.hidden || !$('call-over')?.hidden) return;
+    const acc = e.accelerationIncludingGravity || e.acceleration;
+    if (!acc) return;
+    const x = acc.x || 0;
+    const y = acc.y || 0;
+    const z = acc.z || 0;
+    const g = Math.sqrt(x * x + y * y + z * z);
+
+    // Severe impact / fall threshold: > 28 m/s² (~3G impact force)
+    if (g > 28) {
+      shockDetected = true;
+      shockTime = Date.now();
+    } else if (shockDetected && (Date.now() - shockTime > 600) && (Date.now() - shockTime < 3500)) {
+      // Stopped moving (rider / motorcycle is down on road)
+      if (g < 14) {
+        shockDetected = false;
+        if (Date.now() - lastCrashTrigger > 30000) {
+          lastCrashTrigger = Date.now();
+          startSosCountdown({ reason: 'crash' });
+        }
+      }
+    } else if (shockDetected && Date.now() - shockTime >= 3500) {
+      shockDetected = false;
+    }
+  }, { passive: true });
+}
+setupCrashDetection();
+
 let sosHold = null;
 let sosTick = null;
 let sosRecognition = null;
@@ -1912,9 +1979,11 @@ async function triggerEmergencyCall(cfg, lang) {
   $('call-over').hidden = false;
   if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
   startSiren(); // her siren: 10 s, stops on any button, cancel, close or leaving the app
-  // Her auto-dial: open the phone's dialer with the contact (the rider or a bystander presses call)
+  // Immediate auto-dial on mobile without artificial delay
   // (phones only: a laptop has no dialer, and opening tel: there would replace the page)
-  if (first && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) setTimeout(() => { if (!$('call-over').hidden) window.location.href = `tel:${first.phone}`; }, 1200);
+  if (first && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
+    try { window.location.href = `tel:${first.phone}`; } catch {}
+  }
 
   // Location, then the server SMS (only if the server really sends it), else the phone's SMS app
   const c = await here();
@@ -1960,7 +2029,8 @@ $('sos-call-now')?.addEventListener('click', () => {
 });
 
 // Interactive Safety Countdown: "Are you okay?" in native language
-function startSosCountdown() {
+function startSosCountdown(opts = {}) {
+  const reason = opts?.reason || 'manual';
   if (!$('sos-over').hidden) return; // already counting down (tap + hold could both fire)
   sosCancelled = false;
   const lang = pf.lang || hm.s.lang || 'en-IN';
@@ -1968,14 +2038,15 @@ function startSosCountdown() {
   let n = 15;
 
   $('sos-n').textContent = n;
-  $('sos-q').textContent = cfg.q;
+  const prompt = reason === 'crash' ? (CRASH_Q[lang] || CRASH_Q['en-IN']) : cfg.q;
+  $('sos-q').textContent = prompt;
   $('sos-sub').textContent = cfg.sub;
   $('sos-cancel').textContent = cfg.btnOk;
   $('sos-call-now').textContent = cfg.btnCall;
   $('sos-over').hidden = false;
 
   // Ask aloud first; start listening only after the question ends, so the app never hears itself say "okay"
-  talk(cfg.q, lang).finally(() => { if (!sosCancelled && !$('sos-over').hidden) startSosListening(cfg, lang); });
+  talk(prompt, lang).finally(() => { if (!sosCancelled && !$('sos-over').hidden) startSosListening(cfg, lang); });
   startSosTimer(cfg, lang, n);
 }
 
@@ -2522,6 +2593,29 @@ async function openSettingsMenu() {
       costCard.append(lab);
     });
     wrap.append(costCard);
+
+    // 6. Automatic Crash & Fall Detection Card
+    const crashCard = el('div', 'st-card');
+    crashCard.append(el('div', 'st-title', '🚨 Automatic Crash & Fall Detection'));
+    const crInfo = el('div', 'st-row');
+    crInfo.innerHTML = `<span>Accelerometer Sensor:</span> <b>${crashDetectionEnabled ? 'Active (Sensor ON)' : 'OFF'}</b>`;
+    const crActions = el('div', 'st-theme-opts');
+    const toggleCrashBtn = el('button', `st-theme-btn ${crashDetectionEnabled ? 'active' : ''}`, crashDetectionEnabled ? '🛡️ Enabled' : 'Disabled');
+    toggleCrashBtn.onclick = () => {
+      crashDetectionEnabled = !crashDetectionEnabled;
+      toggleCrashBtn.textContent = crashDetectionEnabled ? '🛡️ Enabled' : 'Disabled';
+      toggleCrashBtn.classList.toggle('active', crashDetectionEnabled);
+      crInfo.querySelector('b').textContent = crashDetectionEnabled ? 'Active (Sensor ON)' : 'OFF';
+      toast(crashDetectionEnabled ? 'Crash detection enabled' : 'Crash detection disabled');
+    };
+    const testCrashBtn = el('button', 'st-theme-btn', '⚡ Test Crash Alert');
+    testCrashBtn.onclick = () => {
+      closePanel();
+      startSosCountdown({ reason: 'crash' });
+    };
+    crActions.append(toggleCrashBtn, testCrashBtn);
+    crashCard.append(crInfo, crActions);
+    wrap.append(crashCard);
 
     p.append(wrap);
   });
