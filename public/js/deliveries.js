@@ -278,7 +278,7 @@ async function drawMap(box, list) {
   const pts = list.filter((d) => d.lat != null);
   if (!pts.length || !box.isConnected) return;
   const map = L.map(box, { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }).addTo(map); // OSM's own tile server blocks apps (403)
   const here = await quickPos(1500);
   const line = [];
   if (here && list[0]?.fromYou) {
