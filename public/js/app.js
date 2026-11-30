@@ -80,26 +80,29 @@ document.addEventListener('pointerdown', unlockVoice, { capture: true });
 document.addEventListener('keydown', unlockVoice, { capture: true });
 
 // ---------- Dark / Light Mode Theme ----------
+// Light by default for everyone. Dark only when the rider picks it (toggle or Settings).
+// A new key: earlier versions auto-saved 'dark' from the phone's setting, which must not stick.
+const THEME_KEY = 'veloce_theme_choice';
 function getTheme() {
-  const saved = localStorage.getItem('veloce_theme');
-  if (saved) return saved;
-  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  try { return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
 }
 
-function setTheme(theme) {
+function setTheme(theme, chosen = true) {
   const isDark = theme === 'dark';
   document.body.classList.toggle('dark-mode', isDark);
-  localStorage.setItem('veloce_theme', theme);
+  if (chosen) {
+    try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch { /* storage off */ }
+    try { saveSettings({ theme }); } catch {}
+  }
   const btn = $('hm-theme-btn');
   if (btn) btn.textContent = isDark ? '☀️' : '🌙';
-  try { saveSettings({ theme }); } catch {}
 }
 
 function toggleTheme() {
   const current = document.body.classList.contains('dark-mode') ? 'dark' : 'light';
   setTheme(current === 'dark' ? 'light' : 'dark');
 }
-try { setTheme(getTheme()); } catch {}
+try { setTheme(getTheme(), false); } catch {}
 setTimeout(() => {
   $('hm-theme-btn')?.addEventListener('click', toggleTheme);
 }, 200);
@@ -165,13 +168,15 @@ function interruptSpeech() {
   speakingNow = 0;
   speakingEvent();
 }
-function micOffForSpeech() { /* Keep mic listening to enable instant voice interruption (barge-in) */ }
+// Half-duplex: every mic stops while Veloce speaks (a phone mic hears its own speaker and cuts the answer off).
+// To interrupt, the rider taps the orb.
+function micOffForSpeech() { liveRecs.forEach((r) => { try { r.abort(); } catch { /* ignore */ } }); liveRecs.clear(); }
 let speakingNow = 0;
 const speakingEvent = () => window.dispatchEvent(new CustomEvent('veloce-speaking', { detail: speakingNow > 0 }));
 async function talk(text, lang) {
   const clean = speakable(text);
   if (!clean) return;
-  speakingNow += 1; speakingEvent();
+  speakingNow += 1; speakingEvent(); micOffForSpeech();
   try {
     // Phone voice first (free); Sarvam voice only when this phone has no voice for the language (saves credits)
     if (await deviceSpeak(clean, lang)) { voiceInfo.engine = 'phone voice'; return; }
@@ -464,7 +469,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=30').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=31').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -2357,8 +2362,10 @@ async function routeHeard(heard, { quiet = false } = {}) {
     if (OPT_WORDS.ride.test(heard)) return askDestination();
     if (OPT_WORDS.earn.test(heard) || intent === 'summary') return openEarnings();
   }
+  // Just a place name ("Thrithala", "go to Kochi") starts a ride. Never a question, a sentence or background noise.
   const cleanPlace = extractPlace(heard);
-  if (cleanPlace && cleanPlace.length >= 3 && !hasNumber) {
+  if (!quiet && cleanPlace && cleanPlace.length >= 3 && !hasNumber && !QUESTION.test(heard)
+      && heard.split(/\s+/).length <= 4) {
     stopDashboardVoice();
     startRide(cleanPlace);
     return;
