@@ -90,6 +90,3 @@ failures) is stored per day in `ask_usage` and shown on `/admin` with an estimat
 
 The free instance sleeps after 15 minutes idle; the first request after that takes ~30 s. The app keeps
 working offline meanwhile and syncs when the server answers.
-
-GitHub Pages (`.github/workflows/pages.yml`) only serves `public/`: there is no backend there, so login
-falls back to the on-device demo and sync quietly does nothing.

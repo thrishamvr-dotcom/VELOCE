@@ -29,7 +29,7 @@ the handlebars:
   dark/light theme (light is the default) and a settings panel.
 
 Data model: the phone's IndexedDB is the source of truth. The server keeps a synced copy so the data
-survives a lost or new phone. Without a server (GitHub Pages, offline), everything still works except
+survives a lost or new phone. Without a server (offline), everything still works except
 sync, OTP SMS, SOS SMS, Sarvam voice and ask-anything.
 
 ## Folder structure
@@ -58,11 +58,9 @@ public/
   fonts/, img/       Anek fonts for every script, icons, backgrounds
 test/                node --test suites (parser, storage, sync, voice, ask, stt, server)
 Dockerfile, docker-compose.yml   Container run with no keys needed
-.github/workflows/pages.yml      Publishes public/ to GitHub Pages on every push to master (no backend there)
 ```
 
-All paths in `public/` are relative (`./api/...`, `./js/...`) so the app works both from the Express
-server and under the GitHub Pages sub-path.
+All paths in `public/` are relative (`./api/...`, `./js/...`).
 
 ## Run on localhost
 
@@ -148,8 +146,6 @@ These are proposals based on the gaps listed below. Reorder them as the team dec
   variables are ignored in Docker.
 - **Free Render instance** sleeps after 15 minutes idle, so the first request takes ~30 s. The app keeps
   working offline and syncs afterwards.
-- **GitHub Pages build** has no backend: login falls back to the on-device demo, sync does nothing, there is
-  no Sarvam voice and no ask-anything.
 - **Web platform limits:** ride mode needs Veloce open with the screen on (Wake Lock), because browsers
   don't allow background listening. Headset buttons only work where the Media Session API delivers media
   keys (mainly Android Chrome).
