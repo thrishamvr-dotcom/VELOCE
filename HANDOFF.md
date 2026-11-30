@@ -35,7 +35,7 @@ sync, OTP SMS, SOS SMS, Sarvam voice and ask-anything.
 ## Folder structure
 
 ```
-server.js            Express 5: /api/* (health, config, tts, ask, otp, profile, entries/sync, summary,
+server.js            Express 5: /api/* (health, config, tts, stt, ask, otp, profile, entries/sync, summary,
                      receipt, sos, session, account), /r/:id receipt page, /admin, static public/
 db.js                One DB adapter, two engines: Postgres (DATABASE_URL) or node:sqlite (DATA_DIR/veloce.db)
 public/
@@ -56,7 +56,7 @@ public/
   manifest.json      PWA manifest
   dev.html           Developer test page
   fonts/, img/       Anek fonts for every script, icons, backgrounds
-test/                node --test suites (parser, storage, sync, voice, ask, server)
+test/                node --test suites (parser, storage, sync, voice, ask, stt, server)
 Dockerfile, docker-compose.yml   Container run with no keys needed
 .github/workflows/pages.yml      Publishes public/ to GitHub Pages on every push to master (no backend there)
 ```
@@ -92,6 +92,7 @@ the same names with empty values.
 | --- | --- |
 | `SARVAM_API_KEY` | Sarvam speech (STT/TTS) and `/api/ask`; unset = browser voice only, ask is off |
 | `SARVAM_API_BASE` | Override the Sarvam API base URL |
+| `SARVAM_STT_MODEL` | Sarvam speech-to-text model (empty = Sarvam's default) |
 | `SARVAM_TTS_MODEL` | Sarvam TTS model (empty = Sarvam's default) |
 | `SARVAM_TTS_SPEAKER` | Sarvam TTS voice (empty = the model's default) |
 | `SARVAM_CHAT_MODEL` | Chat model for `/api/ask` |
@@ -122,31 +123,25 @@ the same names with empty values.
 | v34 | Phone recogniser first, old menu voice stopped, one mic at a time |
 | v35 | CARTO map tiles (OpenStreetMap's tile server returns 403 to apps) |
 
-Test suite: 85 tests, 84 pass (see Known bugs).
+| after v35 | Server `/api/stt` (Sarvam speech-to-text) so phones without their own recogniser can still be heard |
+
+Test suite: 89 tests, all pass.
 
 ## What's next (suggested order)
 
 These are proposals based on the gaps listed below. Reorder them as the team decides.
 
-1. **Fix the two real bugs below**: add `/api/stt` and update the voice export test. Both are small, and the
-   first one stops Sarvam speech-to-text from silently never working.
-2. **Real-device voice QA in all 10 languages**: ride mode, SOS cancel and order check on a cheap Android
+1. **Real-device voice QA in all 10 languages**: ride mode, SOS cancel and order check on a cheap Android
    phone with a Bluetooth helmet headset. Voice is where most past regressions happened (v28, v31, v34).
-3. **Deploy hardening**: set `OTP_SECRET` and `SMS_API_KEY` on Render, and add a keep-alive or a paid
+2. **Deploy hardening**: set `OTP_SECRET` and `SMS_API_KEY` on Render, and add a keep-alive or a paid
    instance so the first request isn't ~30 s.
-4. **Self-hosted or keyed map/geo services**: Nominatim, Overpass and OSRM public servers are rate-limited
+3. **Self-hosted or keyed map/geo services**: Nominatim, Overpass and OSRM public servers are rate-limited
    and not meant for production traffic.
-5. **Earnings insights**: weekly profit per platform and per hour, built on the profit check's cost settings.
-6. **Split `app.js`** (about 2,760 lines) into per-screen modules before it gets harder to change.
+4. **Earnings insights**: weekly profit per platform and per hour, built on the profit check's cost settings.
+5. **Split `app.js`** (about 2,760 lines) into per-screen modules before it gets harder to change.
 
 ## Known bugs
 
-- **`/api/stt` is missing on the server.** `public/js/voice.js` posts recordings to `./api/stt` when
-  `/api/config` says `sarvam: true`, but `server.js` has no such route. The request returns 404, voice.js
-  sets `sttBroken`, and the session falls back to the phone recogniser. Phones with their own recogniser
-  barely notice. Phones without one get no speech-to-text when a Sarvam key is set.
-- **Test failure:** `test/voice.test.js` "exports exactly listen and speak" fails. `voice.js` now also
-  exports `stopListening` and `stopSpeaking` (used by `app.js`), so the test needs updating to match.
 - **docker-compose.yml** passes only `SARVAM_API_KEY`, `SMS_API_KEY`, `DATABASE_URL`, `ADMIN_TOKEN`,
   `DATA_DIR` and `PORT`. `OTP_SECRET`, `ASK_DAILY_LIMIT`, `SARVAM_CHAT_MODEL` and the other optional
   variables are ignored in Docker.

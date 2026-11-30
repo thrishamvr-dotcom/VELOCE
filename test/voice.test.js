@@ -58,9 +58,9 @@ beforeEach(() => {
   setGlobal('Audio', undefined);
 });
 
-test('exports exactly listen and speak', async () => {
+test('exports exactly listen, speak, stopListening and stopSpeaking', async () => {
   const voice = await freshVoice();
-  assert.deepEqual(Object.keys(voice).sort(), ['listen', 'speak']);
+  assert.deepEqual(Object.keys(voice).sort(), ['listen', 'speak', 'stopListening', 'stopSpeaking']);
 });
 
 test('no server (fetch fails): speak uses the browser voice in hi-IN', async () => {

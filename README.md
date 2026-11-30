@@ -24,6 +24,7 @@ Copy `.env.example` to `.env` to turn things on. Every value is optional:
 | --- | --- | --- |
 | `SARVAM_API_KEY` | Sarvam speech and `/api/ask` | browser voice, `/api/ask` returns `no_key` |
 | `ASK_DAILY_LIMIT` | Sarvam asks per IST day (default 300) | |
+| `SARVAM_STT_MODEL` | speech-to-text model for `/api/stt` (default: Sarvam's) | |
 | `SARVAM_CHAT_MODEL` | chat model for `/api/ask` (default `sarvam-105b`) | |
 | `SMS_API_KEY` | Fast2SMS OTP and SOS texts | demo OTP (code shown on screen), SOS logged but not texted |
 | `DATABASE_URL` | Postgres (Supabase) | SQLite at `DATA_DIR/veloce.db` |
@@ -42,6 +43,7 @@ All `/api` errors are JSON `{error}`. Data routes need `Authorization: Bearer <t
 | GET | `/api/health` | | `{ok, db}` |
 | GET | `/api/config` | | `{sarvam}` |
 | POST | `/api/tts` | `{text, lang}` | audio/wav |
+| POST | `/api/stt?lang=hi-IN` | raw recording (audio/webm, mp4, ogg, wav), max 4 MB | `{transcript, lang}` |
 | POST | `/api/ask` | `{q, lang, ctx:{lat, lng, dest, destLat, destLng}}`, no login | `{ok, type, kind, query, near, place, radius_km, reply}` or `{ok:false, reason}` (always HTTP 200) |
 | POST | `/api/otp/send` | `{phone:"+91XXXXXXXXXX"}` | `{ok}` or `{ok, demo, code}` |
 | POST | `/api/otp/verify` | `{phone, code}` | `{ok, token, profile}` |
