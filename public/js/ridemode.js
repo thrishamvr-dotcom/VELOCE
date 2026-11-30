@@ -33,8 +33,24 @@ const END_RIDE_WORDS = new RegExp('(end|stop|finish|close|exit)\\s+(the\\s+)?(ri
 const DONE_WORDS = /ride done|ride over|reached|delivered|pahunch gaya|pahuch gaya|ho gaya|पहुँच गया|पहुंच गया|डिलीवर|पोहोचलो|পৌঁছে গেছি|வந்துவிட்டேன்|சேர்ந்தேன்|చేరుకున్నాను|ತಲುಪಿದೆ|എത്തി|ഡെലിവർ ചെയ്തു|પહોંચી ગયો|ਪਹੁੰਚ ਗਿਆ|delivery done|डिलिव्हर|झाली|झाले|ডেলিভারি|হয়ে গেছে|டெலிவரி|முடிந்தது|డెలివరీ|అయిపోయింది|ಡೆಲಿವರಿ|ಆಯಿತು|ഡെലിവറി|കഴിഞ്ഞു|ડિલિવરી|થઈ ગયું|ਡਿਲੀਵਰੀ|ਹੋ ਗਿਆ/i;
 const MUTE_WORDS = /mic (off|band)|stop listening|be quiet|chup|माइक बंद|चुप|मायक बंद|মাইক বন্ধ|மைக் ஆஃப்|మైక్ ఆఫ్|ಮೈಕ್ ಆಫ್|മൈക്ക് ഓഫ്|માઇક બંધ|ਮਾਈਕ ਬੰਦ/i;
 
-const NEXT_TURN_WORDS = /\b(next|turn|ahead|forward|after\s*this|agla|kahan\s*mudna)\b|അടുത്തത്|എങ്ങോട്ട്|തിരിയണം|അടുത്ത\s*ടേൺ|आगे|अगला|किधर|कहाँ\s*मुड़ना|அடுத்து|எங்கே\s*திரும்ப|ಮುಂದೆ|తర్వాత|পরের/i;
-const REPEAT_WORDS = /\b(repeat|again|say\s*again)\b|വീണ്ടും|ഒന്നുകൂടി|പറയൂ|फिरसे|दोबारा|फिर\s*बोलो|மீண்டும்|ಮತ್ತೊಮ್ಮೆ|మళ్లీ|আবার/i;
+// Navigation panel words in all 10 languages
+// [0 badge, 1 calculating, 2 step {a}/{b}, 3 repeat, 4 next turn, 5 maps, 6 hint, 7 GPS route, 8 connecting {p},
+//  9 finding road, 10 proceed {p} ({d} · {t}), 11 next: arrive {p}, 12 "Next: " prefix, 13 arrive {p}, 14 trip complete, 15 destination reached]
+const NV = {
+  'en-IN': ['EYES-FREE VOICE NAV', 'CALCULATING ROUTE…', 'STEP {a} OF {b}', '🔊 Repeat', '➡️ Next Turn', '🗺️ Maps', 'Say "Next turn" or "Repeat". Voice guides you hands-free!', 'GPS route', 'Connecting road route to {p}…', 'Finding the road route…', 'Proceed towards {p} ({d} · {t})', 'Next: Arrive at {p}', 'Next: ', 'Arrive at {p}', 'Trip complete', 'Destination reached'],
+  'hi-IN': ['आवाज़ नेविगेशन', 'रास्ता निकाल रहे हैं…', 'कदम {a} / {b}', '🔊 दोहराएँ', '➡️ अगला मोड़', '🗺️ मैप', '"अगला मोड़" या "दोबारा" बोलें। आवाज़ रास्ता बताएगी!', 'GPS रास्ता', '{p} का रास्ता जोड़ रहे हैं…', 'सड़क का रास्ता ढूँढ रहे हैं…', '{p} की ओर चलें ({d} · {t})', 'आगे: {p} पहुँचें', 'आगे: ', '{p} पहुँचें', 'यात्रा पूरी', 'मंज़िल आ गई'],
+  'mr-IN': ['आवाज नेव्हिगेशन', 'मार्ग शोधत आहे…', 'पायरी {a} / {b}', '🔊 पुन्हा', '➡️ पुढचे वळण', '🗺️ नकाशा', '"पुढचे वळण" किंवा "पुन्हा" म्हणा. आवाज मार्ग दाखवेल!', 'GPS मार्ग', '{p} चा मार्ग जोडत आहे…', 'रस्त्याचा मार्ग शोधत आहे…', '{p} च्या दिशेने जा ({d} · {t})', 'पुढे: {p} ला पोहोचा', 'पुढे: ', '{p} ला पोहोचा', 'प्रवास पूर्ण', 'ठिकाणी पोहोचलात'],
+  'bn-IN': ['ভয়েস নেভিগেশন', 'রাস্তা খোঁজা হচ্ছে…', 'ধাপ {a} / {b}', '🔊 আবার', '➡️ পরের মোড়', '🗺️ ম্যাপ', '"পরের মোড়" বা "আবার" বলুন। ভয়েস পথ দেখাবে!', 'GPS পথ', '{p} যাওয়ার পথ খোঁজা হচ্ছে…', 'রাস্তার পথ খোঁজা হচ্ছে…', '{p} এর দিকে চলুন ({d} · {t})', 'পরে: {p} পৌঁছান', 'পরে: ', '{p} পৌঁছান', 'যাত্রা শেষ', 'গন্তব্যে পৌঁছেছেন'],
+  'ta-IN': ['குரல் வழிகாட்டி', 'வழி கணக்கிடப்படுகிறது…', 'படி {a} / {b}', '🔊 மீண்டும்', '➡️ அடுத்த திருப்பம்', '🗺️ வரைபடம்', '"அடுத்து" அல்லது "மீண்டும்" என்று சொல்லுங்கள்!', 'GPS வழி', '{p} வழி இணைக்கப்படுகிறது…', 'சாலை வழி தேடப்படுகிறது…', '{p} நோக்கி செல்லவும் ({d} · {t})', 'அடுத்து: {p} அடையவும்', 'அடுத்து: ', '{p} அடையவும்', 'பயணம் முடிந்தது', 'இலக்கை அடைந்துவிட்டீர்கள்'],
+  'te-IN': ['వాయిస్ నావిగేషన్', 'మార్గం లెక్కిస్తోంది…', 'దశ {a} / {b}', '🔊 మళ్లీ', '➡️ తర్వాతి మలుపు', '🗺️ మ్యాప్', '"తర్వాత" లేదా "మళ్లీ" అని చెప్పండి!', 'GPS మార్గం', '{p} కి మార్గం కలుపుతోంది…', 'రోడ్డు మార్గం వెతుకుతోంది…', '{p} వైపు వెళ్ళండి ({d} · {t})', 'తర్వాత: {p} చేరండి', 'తర్వాత: ', '{p} చేరండి', 'ప్రయాణం పూర్తి', 'గమ్యం చేరారు'],
+  'kn-IN': ['ಧ್ವನಿ ನ್ಯಾವಿಗೇಷನ್', 'ಮಾರ್ಗ ಲೆಕ್ಕಾಚಾರ…', 'ಹಂತ {a} / {b}', '🔊 ಮತ್ತೊಮ್ಮೆ', '➡️ ಮುಂದಿನ ತಿರುವು', '🗺️ ನಕ್ಷೆ', '"ಮುಂದೆ" ಅಥವಾ "ಮತ್ತೊಮ್ಮೆ" ಎಂದು ಹೇಳಿ!', 'GPS ಮಾರ್ಗ', '{p} ಗೆ ಮಾರ್ಗ ಜೋಡಿಸುತ್ತಿದೆ…', 'ರಸ್ತೆ ಮಾರ್ಗ ಹುಡುಕುತ್ತಿದೆ…', '{p} ಕಡೆಗೆ ಹೋಗಿ ({d} · {t})', 'ಮುಂದೆ: {p} ತಲುಪಿ', 'ಮುಂದೆ: ', '{p} ತಲುಪಿ', 'ಪ್ರಯಾಣ ಮುಗಿಯಿತು', 'ಗಮ್ಯ ತಲುಪಿದಿರಿ'],
+  'ml-IN': ['ശബ്ദ നാവിഗേഷൻ', 'റൂട്ട് കണക്കാക്കുന്നു…', 'ഘട്ടം {a} / {b}', '🔊 വീണ്ടും', '➡️ അടുത്ത തിരിവ്', '🗺️ മാപ്പ്', '"അടുത്തത്" അല്ലെങ്കിൽ "വീണ്ടും" എന്ന് പറയൂ!', 'GPS റൂട്ട്', '{p}-ലേക്കുള്ള റൂട്ട് ബന്ധിപ്പിക്കുന്നു…', 'റോഡ് റൂട്ട് കണ്ടെത്തുന്നു…', '{p}-ലേക്ക് പോകുക ({d} · {t})', 'അടുത്തത്: {p}-ൽ എത്തുക', 'അടുത്തത്: ', '{p}-ൽ എത്തുക', 'യാത്ര പൂർത്തിയായി', 'ലക്ഷ്യസ്ഥാനത്ത് എത്തിച്ചേർന്നു'],
+  'gu-IN': ['અવાજ નેવિગેશન', 'રસ્તો શોધી રહ્યા છીએ…', 'પગલું {a} / {b}', '🔊 ફરી', '➡️ આગળનો વળાંક', '🗺️ નકશો', '"આગળ" અથવા "ફરી" બોલો!', 'GPS રસ્તો', '{p} નો રસ્તો જોડી રહ્યા છીએ…', 'રોડનો રસ્તો શોધી રહ્યા છીએ…', '{p} તરફ જાઓ ({d} · {t})', 'આગળ: {p} પહોંચો', 'આગળ: ', '{p} પહોંચો', 'મુસાફરી પૂરી', 'મંજિલે પહોંચ્યા'],
+  'pa-IN': ['ਆਵਾਜ਼ ਨੈਵੀਗੇਸ਼ਨ', 'ਰਸਤਾ ਲੱਭ ਰਹੇ ਹਾਂ…', 'ਕਦਮ {a} / {b}', '🔊 ਦੁਬਾਰਾ', '➡️ ਅਗਲਾ ਮੋੜ', '🗺️ ਨਕਸ਼ਾ', '"ਅਗਲਾ" ਜਾਂ "ਦੁਬਾਰਾ" ਬੋਲੋ!', 'GPS ਰਸਤਾ', '{p} ਦਾ ਰਸਤਾ ਜੋੜ ਰਹੇ ਹਾਂ…', 'ਸੜਕ ਦਾ ਰਸਤਾ ਲੱਭ ਰਹੇ ਹਾਂ…', '{p} ਵੱਲ ਜਾਓ ({d} · {t})', 'ਅੱਗੇ: {p} ਪਹੁੰਚੋ', 'ਅੱਗੇ: ', '{p} ਪਹੁੰਚੋ', 'ਸਫ਼ਰ ਪੂਰਾ', 'ਮੰਜ਼ਿਲ ਆ ਗਈ'],
+};
+const nv = (lang, i, v = {}) => String((NV[lang] || NV['en-IN'])[i]).replace(/\{(\w)\}/g, (_, k) => v[k] ?? '');
+const NEXT_TURN_WORDS = /\b(next|turn|ahead|forward|after\s*this|agla|kahan\s*mudna)\b|അടുത്തത്|എങ്ങോട്ട്|തിരിയണം|അടുത്ത\s*ടേൺ|आगे|अगला|किधर|कहाँ\s*मुड़ना|அடுத்து|எங்கே\s*திரும்ப|ಮುಂದೆ|తర్వాత|পরের|पुढे|पुढचे|આગળ|ਅਗਲਾ|ਅੱਗੇ/i;
+const REPEAT_WORDS = /\b(repeat|again|say\s*again)\b|വീണ്ടും|ഒന്നുകൂടി|പറയൂ|फिरसे|दोबारा|फिर\s*बोलो|மீண்டும்|ಮತ್ತೊಮ್ಮೆ|మళ్లీ|আবার|पुन्हा|ફરી|ਦੁਬਾਰਾ/i;
 
 function playNavChime() {
   try {
@@ -208,18 +224,18 @@ function buildRealSteps(routeData, place, lang) {
       {
         ico: '⬆️',
         dist: totalDist,
-        txt: `Proceed towards ${place} (${totalDist} · ${dur})`,
-        next: `Next: Arrive at ${place}`,
-        spoken: `Route to ${place} calculated. ${totalDist}, about ${dur}. Follow the main road straight ahead.`,
+        txt: nv(lang, 10, { p: place, d: totalDist, t: dur }),
+        next: nv(lang, 11, { p: place }),
+        spoken: lang === 'en-IN' ? `Route to ${place} calculated. ${totalDist}, about ${dur}. Follow the main road straight ahead.` : nv(lang, 10, { p: place, d: totalDist, t: dur }),
         rawDistance: totalM,
         targetCoords: destCoords
       },
       {
         ico: '🏁',
         dist: '0 m',
-        txt: `Arrive at ${place}`,
-        next: 'Trip complete',
-        spoken: `You have arrived at ${place}. Safe parking!`,
+        txt: nv(lang, 13, { p: place }),
+        next: nv(lang, 14),
+        spoken: lang === 'en-IN' ? `You have arrived at ${place}. Safe parking!` : nv(lang, 15),
         rawDistance: 0,
         targetCoords: destCoords
       }
@@ -276,9 +292,9 @@ function buildRealSteps(routeData, place, lang) {
       const nextS = chosen[i + 1];
       const nextDist = formatRoadDistance(nextS.distance || 0, lang);
       const nextDesc = describeManeuver(nextS.maneuver, nextS.name, nextDist, lang, i + 1 === chosen.length - 1, place, totalDistStr);
-      nextTxt = `Next: ${nextDesc.txt}`;
+      nextTxt = `${nv(lang, 12)}${nextDesc.txt}`;
     } else {
-      nextTxt = lang === 'ml-IN' ? 'ലക്ഷ്യസ്ഥാനത്ത് എത്തിച്ചേർന്നു' : 'Destination reached';
+      nextTxt = nv(lang, 15);
     }
 
     const loc = s.maneuver?.location;
@@ -443,14 +459,14 @@ export function openRideMode(ctx) {
 
   const navCard = el('div', 'rm-nav-card');
   const navHeader = el('div', 'rm-nav-header');
-  navHeader.innerHTML = `<span class="rm-nav-badge"><span class="rm-nav-pulse"></span>EYES-FREE VOICE NAV</span><span class="rm-nav-step-count">CALCULATING ROUTE…</span>`;
+  navHeader.innerHTML = `<span class="rm-nav-badge"><span class="rm-nav-pulse"></span>${nv(lang, 0)}</span><span class="rm-nav-step-count">${nv(lang, 1)}</span>`;
 
   const navMain = el('div', 'rm-nav-main');
   const navIco = el('div', 'rm-nav-ico', '🧭');
   const navDetails = el('div', 'rm-nav-details');
-  const navDist = el('div', 'rm-nav-dist', 'GPS Route');
-  const navTxt = el('div', 'rm-nav-txt', `Connecting road route to ${ctx.place}…`);
-  const navNext = el('div', 'rm-nav-next', 'Acquiring real road coordinates…');
+  const navDist = el('div', 'rm-nav-dist', nv(lang, 7));
+  const navTxt = el('div', 'rm-nav-txt', nv(lang, 8, { p: ctx.place }));
+  const navNext = el('div', 'rm-nav-next', nv(lang, 9));
   navDetails.append(navDist, navTxt, navNext);
   navMain.append(navIco, navDetails);
 
@@ -497,7 +513,7 @@ export function openRideMode(ctx) {
 
   function updateNavUI() {
     const sc = navHeader.querySelector('.rm-nav-step-count');
-    if (sc) sc.textContent = `STEP ${stepIdx + 1} OF ${steps.length}`;
+    if (sc) sc.textContent = nv(lang, 2, { a: stepIdx + 1, b: steps.length });
     navIco.textContent = steps[stepIdx].ico;
     const targetDist = steps[stepIdx].rawDistance || 0;
     const remaining = Math.max(0, targetDist - stepDistCovered);
@@ -507,14 +523,14 @@ export function openRideMode(ctx) {
   }
 
   const navCtrls = el('div', 'rm-nav-ctrls');
-  const repBtn = btn('rm-nav-btn repeat', '🔊 Repeat', () => {
+  const repBtn = btn('rm-nav-btn repeat', nv(lang, 3), () => {
     playNavChime();
     setTimeout(() => ctx.talk(steps[stepIdx].spoken, lang), 350);
   });
-  const nextBtn = btn('rm-nav-btn next', '➡️ Next Turn', () => {
+  const nextBtn = btn('rm-nav-btn next', nv(lang, 4), () => {
     advanceStep(false);
   });
-  const mapsBtn = el('a', 'rm-nav-btn maps', '🗺️ Maps');
+  const mapsBtn = el('a', 'rm-nav-btn maps', nv(lang, 5));
   mapsBtn.href = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ctx.place)}`;
   mapsBtn.target = '_blank';
   mapsBtn.rel = 'noopener';
@@ -527,7 +543,7 @@ export function openRideMode(ctx) {
   const state = el('p', 'rm-state', '');
   const heard = el('p', 'rm-heard', '');
   const card = el('div', 'rm-card'); card.hidden = true;
-  const hint = el('p', 'rm-hint', 'Say "Next turn" or "Repeat". Voice guides you hands-free!');
+  const hint = el('p', 'rm-hint', nv(lang, 6));
   const row = el('div', 'rm-btns');
   const pauseBtn = btn('rm-b ghost', rT(lang, 4), () => (st?.paused ? resume() : pause(true)));
   const sosBtn = btn('rm-b sos', 'SOS', () => ctx.onSos());
@@ -784,6 +800,7 @@ function showCard(build) {
   if (!st) return;
   st.card.innerHTML = ''; st.card.hidden = false;
   build(st.card);
+  requestAnimationFrame(() => { try { st?.card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch { /* ignore */ } }); // whole card on screen
 }
 async function handle(text) {
   if (!st || !text) return;

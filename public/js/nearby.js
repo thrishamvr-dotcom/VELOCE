@@ -392,12 +392,13 @@ export async function fetchLiveNavigationRoute(destName, here) {
 
 export const mapsLink = (p) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=driving`;
 
+const DISMISS = { 'en-IN': 'Dismiss', 'hi-IN': 'हटाएँ', 'mr-IN': 'बंद करा', 'bn-IN': 'বন্ধ করুন', 'ta-IN': 'மூடு', 'te-IN': 'మూసివేయి', 'kn-IN': 'ಮುಚ್ಚಿ', 'ml-IN': 'അടയ്ക്കുക', 'gu-IN': 'બંધ કરો', 'pa-IN': 'ਬੰਦ ਕਰੋ' };
 // ---------- answering: speaks + shows a small card through the app's own helpers ----------
 // ctx = { lang, talk, panel, el, rideTo }
 export async function answerNearby(intent, ctx) {
   const { lang, talk, panel, el } = ctx;
   const show = (title, lines = [], link = null, extraBtns = []) => panel((p) => {
-    p.append(el('h3', 'hm-ph', title));
+    p.append(el('h3', 'hm-ph', title ? title.charAt(0).toUpperCase() + title.slice(1) : title));
     lines.forEach(([big, small]) => {
       const row = el('div', small ? 'nb-row' : 'nb-row top');
       row.append(el('b', '', big));
@@ -411,7 +412,7 @@ export async function answerNearby(intent, ctx) {
       actions.append(a);
     }
     extraBtns.forEach((b) => actions.append(b));
-    const closeBtn = el('button', 'nb-dismiss-btn', '✕ Dismiss');
+    const closeBtn = el('button', 'nb-dismiss-btn', `✕ ${DISMISS[lang] || DISMISS['en-IN']}`);
     closeBtn.type = 'button';
     closeBtn.addEventListener('click', () => { p.hidden = true; });
     actions.append(closeBtn);
@@ -420,7 +421,7 @@ export async function answerNearby(intent, ctx) {
   show(nT(lang, 2));
   let here;
   try { here = await getPosition(); } catch (e) {
-    here = { lat: 30.9010, lon: 75.8573 };
+    const m = nT(lang, 6); show(m); talk(m, lang); return; // never guess a far-away city
   }
   try {
     if (intent.type === 'place') {
@@ -429,7 +430,7 @@ export async function answerNearby(intent, ctx) {
       if (!list.length) { const m = nT(lang, 4, { k }); show(m); talk(m, lang); return; }
       const top = list[0];
       const name = top.name || k;
-      const sd = speakDist(lang, top.dist);
+      const sd = sayDist(lang, top.dist); // same distance as the card shows
       const extraBtns = [];
       let speakText = '';
 
@@ -446,14 +447,17 @@ export async function answerNearby(intent, ctx) {
           speakText = `सबसे नज़दीकी अस्पताल ${name} है, लगभग ${sd} दूर है। 108 एम्बुलेंस और रास्ता तैयार है।`;
         } else if (lang === 'ta-IN') {
           speakText = `அருகிலுள்ள மருத்துவமனை ${name}, சுமார் ${sd} தூரத்தில் உள்ளது. வழி மற்றும் 108 ஆம்புலன்ஸ் எண் தயாராக உள்ளது.`;
-        } else {
+        } else if (lang === 'en-IN') {
           speakText = `The nearest hospital is ${name}, about ${sd} away. Direct route and 108 ambulance call ready.`;
+        } else {
+          speakText = nT(lang, 3, { k, n: name, d: sd });
         }
       } else if (intent.kind === 'fuel') {
         if (lang === 'ml-IN') speakText = `അടുത്തുള്ള പെട്രോൾ പമ്പ് ${name} ആണ്, ഏകദേശം ${sd} അകലെയാണ്.`;
         else if (lang === 'hi-IN') speakText = `सबसे नज़दीकी पेट्रोल पंप ${name} है, लगभग ${sd} दूर है।`;
         else if (lang === 'ta-IN') speakText = `அருகிலுள்ள பெட்ரோல் பங்க் ${name}, ${sd} தூரத்தில் உள்ளது.`;
-        else speakText = `The nearest petrol pump is ${name}, about ${sd} away.`;
+        else if (lang === 'en-IN') speakText = `The nearest petrol pump is ${name}, about ${sd} away.`;
+        else speakText = nT(lang, 3, { k, n: name, d: sd });
       } else {
         speakText = nT(lang, 3, { k, n: name, d: sd });
       }
