@@ -119,9 +119,16 @@ export async function listen({ lang } = {}) {
   if (isOffline()) throw voiceError('offline');
 
   const canRecord = globalThis.MediaRecorder && globalThis.navigator?.mediaDevices?.getUserMedia;
-  if (!sttBroken && canRecord && (await sarvamAvailable())) {
-    return sarvamListen(language);
+  const hasSR = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+  const sarvamOk = async () => !sttBroken && canRecord && (await sarvamAvailable());
+  // Phone recogniser first (instant, free); Sarvam only when the phone has none or can't do this language
+  if (hasSR) {
+    try { return await browserListen(language); } catch (err) {
+      if (err?.code === 'unsupported' && (await sarvamOk())) return sarvamListen(language);
+      throw err;
+    }
   }
+  if (await sarvamOk()) return sarvamListen(language);
   return browserListen(language);
 }
 

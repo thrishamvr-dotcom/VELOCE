@@ -140,7 +140,7 @@ async function deviceSpeak(text, lang) {
     const fin = (ok) => { if (finished) return; finished = true; clearTimeout(watch); clearTimeout(cap); res(ok); };
     u.onstart = () => { started = true; };
     u.onend = () => fin(true);
-    u.onerror = (e) => { voiceInfo.lastError = `device voice: ${e?.error || 'error'}`; fin(started); };
+    u.onerror = (e) => { voiceInfo.lastError = `device voice: ${e?.error || 'error'}`; fin(started || e?.error === 'interrupted' || e?.error === 'canceled'); };
     // Didn't start within 1.5 s -> treat as dropped
     const watch = setTimeout(() => { if (!started && !synth.speaking) { try { synth.cancel(); } catch { /* ignore */ } voiceInfo.lastError = 'device voice did not start'; fin(false); } }, 1500);
     const cap = setTimeout(() => fin(true), Math.max(4000, text.length * 120) + 3000);
@@ -162,7 +162,9 @@ const liveRecs = new Set();
   Tracked.__veloceWrapped = true;
   window[k] = Tracked;
 });
+let talkSeq = 0; // a newer talk() or an interrupt makes older ones stop (no late voice from a closed menu)
 function interruptSpeech() {
+  talkSeq += 1;
   try { window.speechSynthesis?.cancel(); } catch {}
   try { if (voiceAudio) { voiceAudio.pause(); voiceAudio.currentTime = 0; } } catch {}
   try { stopSpeaking(); } catch {}
@@ -177,14 +179,17 @@ const speakingEvent = () => window.dispatchEvent(new CustomEvent('veloce-speakin
 async function talk(text, lang) {
   const clean = speakable(text);
   if (!clean) return;
+  const mine = ++talkSeq;
   speakingNow += 1; speakingEvent(); micOffForSpeech();
   try {
     // Phone voice first (free); Sarvam voice only when this phone has no voice for the language (saves credits)
     if (await deviceSpeak(clean, lang)) { voiceInfo.engine = 'phone voice'; return; }
+    if (mine !== talkSeq) return; // something newer is on screen: don't speak this late
     if (await hasSarvam()) {
+      if (mine !== talkSeq) return;
       try { await speak(clean, { lang }); voiceInfo.engine = 'Sarvam'; return; } catch { /* try the online voice */ }
     }
-    if (navigator.onLine !== false) { voiceInfo.engine = 'online voice'; await onlineSay(clean, lang); }
+    if (mine === talkSeq && navigator.onLine !== false) { voiceInfo.engine = 'online voice'; await onlineSay(clean, lang); }
   } catch { /* the words are on screen */ } finally { speakingNow = Math.max(0, speakingNow - 1); speakingEvent(); }
 }
 
@@ -470,7 +475,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=33').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=34').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -2240,7 +2245,7 @@ function renderHero() {
 // Tap the orb: stops Veloce if it is speaking, then listens
 $('hm-orb').addEventListener('click', () => {
   if (speakingNow > 0) interruptSpeech();
-  if (!homeVoiceActive) startDashboardVoice();
+  homeVoiceActive = true; // background mic resumes after this listen ends (starting it now would fight the orb mic)
   orbListen('menu');
 });
 // Tap the greeting to edit language, name and age
@@ -2306,7 +2311,11 @@ async function orbListen(mode = 'menu', { quiet = false } = {}) {
   if (hm.busy && mode === 'menu') return;
   const my = ++orbSeq;
   hm.busy = true; hm.mode = mode;
-  if (homeRec) { try { homeRec.abort(); } catch { /* ignore */ } homeRec = null; }
+  if (homeRec) {
+    try { homeRec.abort(); } catch { /* ignore */ } homeRec = null;
+    await new Promise((r) => setTimeout(r, 350)); // phones need the old mic released before a new one starts
+    if (my !== orbSeq) return;
+  }
   $('hm-orb').classList.add('listening'); $('hm-state').textContent = hT(7);
   $('hm-route-mic')?.classList.toggle('listening', mode === 'dest');
   if (mode === 'dest' && $('hm-route-sub')) $('hm-route-sub').textContent = hT(33);
@@ -2405,6 +2414,7 @@ const aTthinking = () => ({ 'hi-IN': 'सोच रहे हैं…', 'mr-IN'
 
 document.querySelectorAll('#hm-opts .hm-opt').forEach((b) => b.addEventListener('click', () => {
   const o = b.dataset.opt;
+  if (speakingNow > 0) interruptSpeech(); // a new menu stops the last menu's voice
   if (o === 'ride') askDestination();
   if (o === 'earn') openEarnings();
   if (o === 'del') openDeliveries();
