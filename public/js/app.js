@@ -478,7 +478,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=43').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=44').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -539,6 +539,7 @@ const pf = { step: 0, lang: 'en-IN', name: '', age: '', busy: false };
 const qText = (key) => (Q[key][pf.lang] || Q[key]['en-IN']);
 
 function startProfile(settings = {}) {
+  try { stopDashboardVoice(); } catch { /* not started yet */ } // one mic at a time: the home listener must not grab the rider's name/age answer
   pf.lang = settings.lang || 'en-IN';
   pf.fromHome = !!settings.fromHome;
   pf.name = settings.name || '';
@@ -2033,6 +2034,7 @@ function startSosCountdown(opts = {}) {
   const reason = opts?.reason || 'manual';
   if (!$('sos-over').hidden) return; // already counting down (tap + hold could both fire)
   sosCancelled = false;
+  if (homeRec) { try { homeRec.abort(); } catch { /* ignore */ } homeRec = null; } // the SOS screen owns the mic
   const lang = pf.lang || hm.s.lang || 'en-IN';
   const cfg = SOS_I18N[lang] || SOS_I18N['en-IN'];
   let n = 15;
