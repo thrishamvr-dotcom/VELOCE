@@ -529,7 +529,7 @@ export function openRideMode(ctx) {
     st.speaking = !!e.detail;
     if (st.speaking) { stopRec(); setState('speaking'); }
     else if (st.paused) setState('paused');
-    else setTimeout(startRec, 350);
+    else setTimeout(startRec, 150); // mic back fast so the rider's first words aren't lost
   };
   window.addEventListener('veloce-speaking', st.onSpeak);
   // Bluetooth helmet button: press = talk (or stop Veloce talking); next / previous track = next turn / repeat
@@ -702,8 +702,8 @@ function startRec() {
   };
   try {
     st.rec = rec; st.startedAt = Date.now();
+    rec.onstart = () => { if (st && st.rec === rec) setState('listening'); }; // shows "listening" only when the mic is really on
     rec.start();
-    setState('listening');
   } catch { st.rec = null; }
 }
 function stopRec() {

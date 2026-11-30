@@ -353,7 +353,9 @@ export async function openIncomeStatsView(options = {}) {
   renderView(lang);
 }
 
+let curLang = 'en-IN'; // tabs re-render in the language of the latest open (not the first one)
 function wireEvents(lang) {
+  curLang = lang;
   // Tab switching
   ['daily', 'weekly', 'monthly'].forEach((m) => {
     const el = document.getElementById(`inc-tab-${m}`);
@@ -362,7 +364,7 @@ function wireEvents(lang) {
       el.addEventListener('click', () => {
         currentMode = m;
         selectedIndex = m === 'daily' ? 6 : 4;
-        renderView(lang);
+        renderView(curLang);
       });
     }
   });

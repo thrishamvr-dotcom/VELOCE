@@ -478,7 +478,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=39').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=41').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -1457,7 +1457,7 @@ async function showRouteReview(route, lang = 'en-IN') {
 let homeVoiceActive = false;
 let homeRec = null;
 
-window.addEventListener('veloce-speaking', (e) => { if (!e.detail && homeVoiceActive) setTimeout(runHomeVoice, 400); });
+window.addEventListener('veloce-speaking', (e) => { if (!e.detail && homeVoiceActive) setTimeout(runHomeVoice, 150); }); // mic back fast so the rider's first words aren't lost
 function startDashboardVoice() {
   if (homeVoiceActive) return;
   homeVoiceActive = true;
@@ -1515,10 +1515,10 @@ function runHomeVoice() {
     }
   };
 
+  rec.onstart = () => { if (homeRec === rec) $('hm-orb')?.classList.add('listening'); }; // glow = really listening
   try {
     homeRec = rec;
     rec.start();
-    $('hm-orb')?.classList.add('listening');
     if ($('hm-state')) $('hm-state').textContent = hT(7);
   } catch {
     homeRec = null;
@@ -2400,7 +2400,10 @@ async function routeHeard(heard, { quiet = false } = {}) {
   }
   const entry = parseEntry(heard);
   if (entry) { await saveEntry(entry, heard); return; }
-  if (quiet) return; // always-on listening: a bare number or noise is not a command
+  if (quiet) { // always-on listening: noise is not a command, but a real sentence gets a visible hint
+    if (heard.split(/\s+/).length >= 2 && $('hm-heard')) $('hm-heard').textContent = `“${heard}” · ${wT(17)}`;
+    return;
+  }
   const num = heard.replace(/[,\s](?=\d{3}\b)/g, '').match(/\d+(\.\d+)?/);
   if (num) { askWhich(+num[0]); return; }
   if (!asked && (await askSarvam(heard))) return;
@@ -2594,7 +2597,7 @@ async function openEarnings() {
   show('income');
   openIncomeStatsView({
     lang: pf.lang,
-    onBack: () => show('home'),
+    onBack: () => { show('home'); setTimeout(runHomeVoice, 300); }, // hands-free listening resumes on home
     onCheckProfit: () => askOrder(),
     onViewReceipt: () => openReceipt('income'),
     onToggleTheme: (dark) => setTheme(dark ? 'dark' : 'light'),
