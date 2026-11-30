@@ -1547,3 +1547,9 @@ body.dark-mode .inc-spend {
   color: #F87171 !important;
 }
 
+
+/* Income screen fixes: chart card was squeezed to 0 on phones; long titles (Malayalam, Tamil) pushed the header off screen */
+.inc-body > * { flex-shrink: 0; }
+#income .hm-top > div:first-child { min-width: 0; flex: 1; }
+#income .hm-top > div:last-child { flex-shrink: 0; }
+#inc-title { font-size: clamp(22px, 6.5vw, 34px); line-height: 1.1; overflow-wrap: anywhere; }
