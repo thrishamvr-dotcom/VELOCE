@@ -7,6 +7,7 @@ import { nearbyIntent, answerNearby, nT, KINDS, kindName, getPosition, geocode }
 import { openRideMode, rideTitle, SOS_WORDS as SOS_ANY_LANG } from './ridemode.js';
 import { answerAsk, QUESTION, PLACE_CUE } from './ask.js';
 import { renderDeliveries, announceNext, stopHeard } from './deliveries.js';
+import { parseOrderSpeech, looksLikeOrder, checkOrder, sayCheck, showCheck, pT, DEFAULT_COSTS } from './profit.js';
 import { listen, speak, stopListening, stopSpeaking } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
@@ -469,7 +470,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=32').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=33').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -2314,6 +2315,7 @@ async function orbListen(mode = 'menu', { quiet = false } = {}) {
     $('hm-heard').textContent = `“${heard}”`;
     if (mode === 'dest') return startRide(heard);
     if (mode === 'drop') return addDelivery(heard);
+    if (mode === 'order') return runOrderCheck(heard, { askAgain: true });
     if (mode === 'stop') { if (await stopHeard(delCtx(), heard)) return; return routeHeard(heard); }
     if (mode === 'amount') return amountHeard(heard);
     if (mode === 'near') {
@@ -2346,6 +2348,8 @@ async function routeHeard(heard, { quiet = false } = {}) {
   const intent = parseIntent(heard);
   if (intent === 'sos' || SOS_ANY_LANG.test(heard)) { startSosCountdown(); return; } // "bachao", "രക്ഷിക്കൂ"… in every language
   // A screenshot route is running: "call", "navigate", "done", "next" act on the current stop
+  // "45 rupees, 6 km, pickup 1.5" -> is this order worth it?
+  if (looksLikeOrder(heard)) return runOrderCheck(heard);
   const stop0 = getDeliveries()[0];
   if (stop0 && (stop0.phone || stop0.address) && (await stopHeard(delCtx(), heard))) return;
   const near = nearbyIntent(heard, { rideTo: hm.s.ride?.to });
@@ -2479,6 +2483,25 @@ async function openSettingsMenu() {
     ctCard.append(cr1, cr2, editCt);
     wrap.append(ctCard);
 
+    // 5. Bike costs for the order check
+    const costCard = el('div', 'st-card');
+    costCard.append(el('div', 'st-title', `🧮 ${pT(pf.lang, 20)}`));
+    const cur = riderCosts();
+    [['petrol', 14, '1'], ['mileage', 15, '1'], ['wear', 16, '0.1'], ['target', 17, '0.5']].forEach(([key, li, step]) => {
+      const lab = el('label', 'st-cost');
+      const inp = el('input');
+      inp.type = 'number'; inp.inputMode = 'decimal'; inp.min = '0'; inp.step = step; inp.value = String(cur[key]);
+      inp.addEventListener('change', async () => {
+        const v = parseFloat(inp.value);
+        if (!(v >= 0)) { inp.value = String(riderCosts()[key]); return; }
+        hm.s.costs = { ...(hm.s.costs || {}), [key]: v };
+        try { await saveSettings({ costs: hm.s.costs }); toast(pT(pf.lang, 21)); } catch { /* ignore */ }
+      });
+      lab.append(el('span', '', pT(pf.lang, li)), inp);
+      costCard.append(lab);
+    });
+    wrap.append(costCard);
+
     p.append(wrap);
   });
 }
@@ -2557,8 +2580,31 @@ async function openEarnings() {
     [[hT(2), inr(t.earnings)], [hT(3), inr(t.expenses)], [hT(5), String(t.trips)]].forEach(([k, v]) => { const d = el('div'); d.append(el('span', '', k), el('b', '', v)); grid.append(d); });
     p.append(grid);
     p.append(el('p', 'hm-pweek', `${wT(16)}: ${inr(week)}`));
+    p.append(btn('hm-pbtn blue', `🧮 ${pT(pf.lang, 19)}`, askOrder));
   });
   talk(hT(25, { e: sayAmt(t.earnings), s: sayAmt(t.expenses), n: sayAmt(t.net) }), pf.lang);
+}
+
+// ---------- Order check: real profit after petrol + bike wear, pickup distance included ----------
+const riderCosts = () => ({ ...DEFAULT_COSTS, ...(hm.s.costs || {}) });
+async function runOrderCheck(text, { askAgain = false, quietPanel = false } = {}) {
+  const o = parseOrderSpeech(toAsciiDigits(String(text || '')));
+  if (!o) {
+    $('hm-heard').textContent = pT(pf.lang, 18);
+    await talk(pT(pf.lang, 18), pf.lang);
+    if (askAgain) orbListen('order');
+    return false;
+  }
+  const r = checkOrder(o, riderCosts());
+  if (!quietPanel) showCheck(r, pf.lang, { panel, el });
+  await talk(sayCheck(r, pf.lang, sayAmt), pf.lang);
+  return r;
+}
+async function askOrder() {
+  closePanel();
+  $('hm-heard').textContent = pT(pf.lang, 1);
+  await talk(pT(pf.lang, 1), pf.lang);
+  orbListen('order');
 }
 
 // ---------- 3. Pending deliveries (added by the rider; Swiggy/Zomato don't share orders) ----------
@@ -2638,6 +2684,12 @@ function startRideMode(place, { onEnd } = {}) {
       await refreshToday();
       const t = hm.today || { earnings: 0, expenses: 0, net: 0 };
       talk(hT(25, { e: sayAmt(t.earnings), s: sayAmt(t.expenses), n: sayAmt(t.net) }), pf.lang);
+    },
+    onOrderText: async (t) => {
+      if (!looksLikeOrder(toAsciiDigits(t))) return false;
+      const r = checkOrder(parseOrderSpeech(toAsciiDigits(t)), riderCosts());
+      await talk(sayCheck(r, pf.lang, sayAmt), pf.lang);
+      return true;
     },
     onEntryText: async (t) => {
       const entry = parseEntry(toAsciiDigits(t));

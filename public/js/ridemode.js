@@ -751,6 +751,7 @@ async function handle(text) {
   if (ctx.onSummaryWords(text)) { ctx.onSummary(); return; }
   // A real question goes to Sarvam ("nearest hotel within 50 km", "helmet compulsory for pillion?")
   if (QUESTION.test(text) && (await askRide(text))) return;
+  if (hasNumber && ctx.onOrderText && (await ctx.onOrderText(text))) return; // "45 rupees, 6 km, pickup 1.5"
   if (hasNumber && (await ctx.onEntryText(text))) return;
   // Anything else (traffic noise, a passer-by) is ignored quietly: no "didn't get that" every few seconds
 }
