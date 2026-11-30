@@ -1,6 +1,6 @@
 # Veloce handoff
 
-State as of v35 (`c090be1`, 2026-11-30). Read this first, then `README.md` for the full API table and deploy steps.
+State as of v36 (2026-11-30). Read this first, then `README.md` for the full API table and deploy steps.
 
 ## What Veloce does
 
@@ -122,6 +122,7 @@ the same names with empty values.
 | v33 | Order profit check by voice |
 | v34 | Phone recogniser first, old menu voice stopped, one mic at a time |
 | v35 | CARTO map tiles (OpenStreetMap's tile server returns 403 to apps) |
+| v36 | Income Statistics: interactive Daily, Weekly, Monthly graphical bar chart, revenue hero, and platform breakdown in app theme |
 
 | after v35 | Server `/api/stt` (Sarvam speech-to-text) so phones without their own recogniser can still be heard |
 

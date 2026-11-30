@@ -9,6 +9,7 @@ import { answerAsk, QUESTION, PLACE_CUE } from './ask.js';
 import { renderDeliveries, announceNext, stopHeard } from './deliveries.js';
 import { parseOrderSpeech, looksLikeOrder, checkOrder, sayCheck, showCheck, pT, DEFAULT_COSTS } from './profit.js';
 import { listen, speak, stopListening, stopSpeaking } from './voice.js';
+import { openIncomeStatsView } from './income.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -97,6 +98,8 @@ function setTheme(theme, chosen = true) {
   }
   const btn = $('hm-theme-btn');
   if (btn) btn.textContent = isDark ? '☀️' : '🌙';
+  const incBtn = $('inc-theme-btn');
+  if (incBtn) incBtn.textContent = isDark ? '☀️' : '🌙';
 }
 
 function toggleTheme() {
@@ -2059,7 +2062,9 @@ async function refreshWeek() {
   $('hm-week').textContent = inr(earned);
 }
 let rcDays = 7; let rcText = '';
-async function openReceipt() {
+let lastScreenBeforeReceipt = 'home';
+async function openReceipt(fromScreen = 'home') {
+  lastScreenBeforeReceipt = fromScreen;
   $('rc-title').textContent = hT(17);
   $('rc-back').textContent = hT(30);
   $('rc-share').textContent = hT(29);
@@ -2104,8 +2109,11 @@ document.querySelectorAll('.rc-tab').forEach((b) => b.addEventListener('click', 
   document.querySelectorAll('.rc-tab').forEach((x) => x.classList.toggle('on', x === b));
   rcDays = +b.dataset.days; renderReceipt();
 }));
-$('hm-rcpt').addEventListener('click', openReceipt);
-$('rc-back').addEventListener('click', startHome);
+$('hm-rcpt').addEventListener('click', () => openEarnings());
+$('rc-back').addEventListener('click', () => {
+  if (lastScreenBeforeReceipt === 'income') show('income');
+  else startHome();
+});
 $('rc-share').addEventListener('click', async () => {
   let text = rcText;
   const link = getToken() ? await makeReceipt(rcDays) : null;
@@ -2578,19 +2586,18 @@ async function amountHeard(text) {
   if (routeStop) { openDeliveries(false); await announceNext(delCtx()); }
 }
 
-// ---------- 2. Check earnings ----------
+// ---------- 2. Check earnings (Income Statistics) ----------
 async function openEarnings() {
   await refreshToday();
   const t = hm.today || { earnings: 0, expenses: 0, net: 0, trips: 0 };
-  const week = (await entriesSince(7)).filter((e) => e.type === 'earning').reduce((a, e) => a + e.amount, 0);
-  panel((p) => {
-    p.append(el('h3', 'hm-ph', wT(2)));
-    const big = el('div', 'hm-pnet'); big.append(el('b', t.net < 0 ? 'neg' : '', inr(t.net)), el('span', '', hT(4))); p.append(big);
-    const grid = el('div', 'hm-split');
-    [[hT(2), inr(t.earnings)], [hT(3), inr(t.expenses)], [hT(5), String(t.trips)]].forEach(([k, v]) => { const d = el('div'); d.append(el('span', '', k), el('b', '', v)); grid.append(d); });
-    p.append(grid);
-    p.append(el('p', 'hm-pweek', `${wT(16)}: ${inr(week)}`));
-    p.append(btn('hm-pbtn blue', `🧮 ${pT(pf.lang, 19)}`, askOrder));
+  closePanel();
+  show('income');
+  openIncomeStatsView({
+    lang: pf.lang,
+    onBack: () => show('home'),
+    onCheckProfit: () => askOrder(),
+    onViewReceipt: () => openReceipt('income'),
+    onToggleTheme: (dark) => setTheme(dark ? 'dark' : 'light'),
   });
   talk(hT(25, { e: sayAmt(t.earnings), s: sayAmt(t.expenses), n: sayAmt(t.net) }), pf.lang);
 }
