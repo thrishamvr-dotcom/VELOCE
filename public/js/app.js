@@ -7,9 +7,7 @@ import { nearbyIntent, answerNearby, nT, KINDS, kindName, getPosition, geocode }
 import { openRideMode, rideTitle, SOS_WORDS as SOS_ANY_LANG } from './ridemode.js';
 import { answerAsk, QUESTION, PLACE_CUE } from './ask.js';
 import { renderDeliveries, announceNext, stopHeard } from './deliveries.js';
-import { parseOrderSpeech, looksLikeOrder, checkOrder, sayCheck, showCheck, pT, DEFAULT_COSTS } from './profit.js';
 import { listen, speak, stopListening, stopSpeaking } from './voice.js';
-import { openIncomeStatsView } from './income.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -82,31 +80,26 @@ document.addEventListener('pointerdown', unlockVoice, { capture: true });
 document.addEventListener('keydown', unlockVoice, { capture: true });
 
 // ---------- Dark / Light Mode Theme ----------
-// Light by default for everyone. Dark only when the rider picks it (toggle or Settings).
-// A new key: earlier versions auto-saved 'dark' from the phone's setting, which must not stick.
-const THEME_KEY = 'veloce_theme_choice';
 function getTheme() {
-  try { return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
+  const saved = localStorage.getItem('veloce_theme');
+  if (saved) return saved;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-function setTheme(theme, chosen = true) {
+function setTheme(theme) {
   const isDark = theme === 'dark';
   document.body.classList.toggle('dark-mode', isDark);
-  if (chosen) {
-    try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch { /* storage off */ }
-    try { saveSettings({ theme }); } catch {}
-  }
+  localStorage.setItem('veloce_theme', theme);
   const btn = $('hm-theme-btn');
   if (btn) btn.textContent = isDark ? '☀️' : '🌙';
-  const incBtn = $('inc-theme-btn');
-  if (incBtn) incBtn.textContent = isDark ? '☀️' : '🌙';
+  try { saveSettings({ theme }); } catch {}
 }
 
 function toggleTheme() {
   const current = document.body.classList.contains('dark-mode') ? 'dark' : 'light';
   setTheme(current === 'dark' ? 'light' : 'dark');
 }
-try { setTheme(getTheme(), false); } catch {}
+try { setTheme(getTheme()); } catch {}
 setTimeout(() => {
   $('hm-theme-btn')?.addEventListener('click', toggleTheme);
 }, 200);
@@ -143,7 +136,7 @@ async function deviceSpeak(text, lang) {
     const fin = (ok) => { if (finished) return; finished = true; clearTimeout(watch); clearTimeout(cap); res(ok); };
     u.onstart = () => { started = true; };
     u.onend = () => fin(true);
-    u.onerror = (e) => { voiceInfo.lastError = `device voice: ${e?.error || 'error'}`; fin(started || e?.error === 'interrupted' || e?.error === 'canceled'); };
+    u.onerror = (e) => { voiceInfo.lastError = `device voice: ${e?.error || 'error'}`; fin(started); };
     // Didn't start within 1.5 s -> treat as dropped
     const watch = setTimeout(() => { if (!started && !synth.speaking) { try { synth.cancel(); } catch { /* ignore */ } voiceInfo.lastError = 'device voice did not start'; fin(false); } }, 1500);
     const cap = setTimeout(() => fin(true), Math.max(4000, text.length * 120) + 3000);
@@ -165,35 +158,47 @@ const liveRecs = new Set();
   Tracked.__veloceWrapped = true;
   window[k] = Tracked;
 });
-let talkSeq = 0; // a newer talk() or an interrupt makes older ones stop (no late voice from a closed menu)
-function interruptSpeech() {
-  talkSeq += 1;
-  try { window.speechSynthesis?.cancel(); } catch {}
-  try { if (voiceAudio) { voiceAudio.pause(); voiceAudio.currentTime = 0; } } catch {}
+export let currentSpokenText = '';
+export const INTERRUPT_WORDS = /\b(stop|wait|cancel|ruko|suno|listen|chup|pause|hold\s*on|bhai|nahi|no|veloce|hey|ruk|rok|band|khatam)\b|रुको|सुनो|चुप|रुक|रोको|बंद|थांबा|नাহ|நிறுத்து|ஆపు|ನಿಲ್ಲಿಸಿ|നിർത്തൂ/i;
+
+export function isEcho(heardText, spokenText) {
+  if (!spokenText || !heardText) return false;
+  if (INTERRUPT_WORDS.test(heardText)) return false;
+  const h = heardText.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+  const s = spokenText.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+  if (!h || !s) return false;
+  return s.includes(h);
+}
+
+export function interruptSpeech() {
+  currentSpokenText = '';
+  try { window.speechSynthesis?.pause?.(); } catch {}
+  try { window.speechSynthesis?.cancel?.(); } catch {}
+  try { if (voiceAudio) { voiceAudio.pause(); voiceAudio.currentTime = 0; voiceAudio.src = SILENT_WAV; } } catch {}
   try { stopSpeaking(); } catch {}
   speakingNow = 0;
   speakingEvent();
 }
-// Half-duplex: every mic stops while Veloce speaks (a phone mic hears its own speaker and cuts the answer off).
-// To interrupt, the rider taps the orb.
-function micOffForSpeech() { liveRecs.forEach((r) => { try { r.abort(); } catch { /* ignore */ } }); liveRecs.clear(); }
+function micOffForSpeech() { /* Keep mic listening to enable instant voice interruption (barge-in) */ }
 let speakingNow = 0;
 const speakingEvent = () => window.dispatchEvent(new CustomEvent('veloce-speaking', { detail: speakingNow > 0 }));
 async function talk(text, lang) {
   const clean = speakable(text);
   if (!clean) return;
-  const mine = ++talkSeq;
-  speakingNow += 1; speakingEvent(); micOffForSpeech();
+  currentSpokenText = clean;
+  speakingNow += 1; speakingEvent();
   try {
     // Phone voice first (free); Sarvam voice only when this phone has no voice for the language (saves credits)
     if (await deviceSpeak(clean, lang)) { voiceInfo.engine = 'phone voice'; return; }
-    if (mine !== talkSeq) return; // something newer is on screen: don't speak this late
     if (await hasSarvam()) {
-      if (mine !== talkSeq) return;
       try { await speak(clean, { lang }); voiceInfo.engine = 'Sarvam'; return; } catch { /* try the online voice */ }
     }
-    if (mine === talkSeq && navigator.onLine !== false) { voiceInfo.engine = 'online voice'; await onlineSay(clean, lang); }
-  } catch { /* the words are on screen */ } finally { speakingNow = Math.max(0, speakingNow - 1); speakingEvent(); }
+    if (navigator.onLine !== false) { voiceInfo.engine = 'online voice'; await onlineSay(clean, lang); }
+  } catch { /* the words are on screen */ } finally {
+    currentSpokenText = '';
+    speakingNow = Math.max(0, speakingNow - 1);
+    speakingEvent();
+  }
 }
 
 function show(id) {
@@ -478,7 +483,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=39').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=30').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -1481,31 +1486,46 @@ function runHomeVoice() {
   if (!$('home')?.classList.contains('active') || document.getElementById('ride-mode') || !$('sos-over').hidden || !$('call-over').hidden) {
     return;
   }
-  // Never while Veloce is speaking or while the orb itself is listening (one mic at a time)
-  if (homeRec || speakingNow > 0 || hm.busy) return;
+  if (homeRec || hm.busy) return;
 
   const rec = new SR();
   rec.lang = pf.lang || 'en-IN';
   rec.continuous = true;
-  rec.interimResults = false;
+  rec.interimResults = true;
   rec.maxAlternatives = 1;
 
   rec.onresult = (e) => {
-    if (speakingNow > 0 || hm.busy) return; // never act on our own voice
+    let interimText = '';
+    let finalText = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
-      if (e.results[i].isFinal) {
-        const text = String(e.results[i][0].transcript || '').trim();
-        if (text) {
-          handleDashboardVoice(text);
-        }
+      const res = e.results[i];
+      const t = String(res[0]?.transcript || '').trim();
+      if (res.isFinal) finalText = t;
+      else interimText = t;
+    }
+    const candidate = finalText || interimText;
+    if (!candidate || hm.busy) return;
+
+    // BARGE-IN: If AI is speaking and rider interrupts:
+    if (speakingNow > 0) {
+      if (!isEcho(candidate, currentSpokenText)) {
+        interruptSpeech();
+        $('hm-heard').textContent = `“${candidate}”`;
+        if (INTERRUPT_WORDS.test(candidate)) return;
+        if (finalText) handleDashboardVoice(finalText);
       }
+      return;
+    }
+
+    if (finalText) {
+      handleDashboardVoice(finalText);
     }
   };
 
   rec.onend = () => {
     homeRec = null;
     if (homeVoiceActive && $('home')?.classList.contains('active') && !document.getElementById('ride-mode') && $('sos-over').hidden && $('call-over').hidden) {
-      setTimeout(runHomeVoice, 400);
+      runHomeVoice();
     }
   };
 
@@ -1762,6 +1782,73 @@ const SOS_I18N = {
   },
 };
 
+const CRASH_Q = {
+  'en-IN': 'Crash detected! Are you okay? 15 seconds countdown',
+  'hi-IN': 'दुर्घटना का पता चला! क्या आप ठीक हैं? 15 सेकंड का समय है',
+  'ml-IN': 'അപകടം കണ്ടെത്തി! നിങ്ങൾ സുരക്ഷിതനാണോ? 15 സെക്കൻഡ് ബാക്കി',
+  'ta-IN': 'விபத்து கண்டறியப்பட்டது! நீங்கள் நலமாக உள்ளீர்களா? 15 வினாடிகள்',
+  'te-IN': 'ప్రమాదం గుర్తించబడింది! మీరు బాగున్నారా? 15 సెకన్లు',
+  'kn-IN': 'ಅಪಘಾತ ಪತ್ತೆಯಾಗಿದೆ! ನೀವು ಆರಾಮವಾಗಿದ್ದೀರಾ? 15 ಸೆಕೆಂಡುಗಳು',
+  'bn-IN': 'দুর্ঘটনা শনাক্ত হয়েছে! আপনি কি ঠিক আছেন? ১৫ সেকেন্ড বাকি',
+  'mr-IN': 'अपघात आढळला! तुम्ही ठीक आहात का? 15 सेकंद शिल्लक',
+  'gu-IN': 'અકસ્માત જણાયો! શું તમે ઠીਕ છો? 15 સેકન્ડ',
+  'pa-IN': 'ਹਾਦਸਾ ਪਾਇਆ ਗਿਆ! ਕੀ ਤੁਸੀਂ ਠੀਕ ਹੋ? 15 ਸਕਿੰਟ'
+};
+
+let crashDetectionEnabled = true;
+let motionAttached = false;
+let lastCrashTrigger = 0;
+
+function setupCrashDetection() {
+  if (typeof window === 'undefined') return;
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    document.addEventListener('pointerdown', () => {
+      if (!motionAttached) {
+        DeviceMotionEvent.requestPermission().then((st) => {
+          if (st === 'granted') attachMotionListener();
+        }).catch(() => {});
+      }
+    }, { once: true });
+  } else if (typeof window.DeviceMotionEvent !== 'undefined') {
+    attachMotionListener();
+  }
+}
+
+function attachMotionListener() {
+  if (motionAttached) return;
+  motionAttached = true;
+  let shockDetected = false;
+  let shockTime = 0;
+
+  window.addEventListener('devicemotion', (e) => {
+    if (!crashDetectionEnabled || !$('sos-over')?.hidden || !$('call-over')?.hidden) return;
+    const acc = e.accelerationIncludingGravity || e.acceleration;
+    if (!acc) return;
+    const x = acc.x || 0;
+    const y = acc.y || 0;
+    const z = acc.z || 0;
+    const g = Math.sqrt(x * x + y * y + z * z);
+
+    // Severe impact / fall threshold: > 28 m/s² (~3G impact force)
+    if (g > 28) {
+      shockDetected = true;
+      shockTime = Date.now();
+    } else if (shockDetected && (Date.now() - shockTime > 600) && (Date.now() - shockTime < 3500)) {
+      // Stopped moving (rider / motorcycle is down on road)
+      if (g < 14) {
+        shockDetected = false;
+        if (Date.now() - lastCrashTrigger > 30000) {
+          lastCrashTrigger = Date.now();
+          startSosCountdown({ reason: 'crash' });
+        }
+      }
+    } else if (shockDetected && Date.now() - shockTime >= 3500) {
+      shockDetected = false;
+    }
+  }, { passive: true });
+}
+setupCrashDetection();
+
 let sosHold = null;
 let sosTick = null;
 let sosRecognition = null;
@@ -1912,9 +1999,10 @@ async function triggerEmergencyCall(cfg, lang) {
   $('call-over').hidden = false;
   if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
   startSiren(); // her siren: 10 s, stops on any button, cancel, close or leaving the app
-  // Her auto-dial: open the phone's dialer with the contact (the rider or a bystander presses call)
-  // (phones only: a laptop has no dialer, and opening tel: there would replace the page)
-  if (first && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) setTimeout(() => { if (!$('call-over').hidden) window.location.href = `tel:${first.phone}`; }, 1200);
+  // Immediate auto-dial on mobile without artificial delay
+  if (first && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
+    try { window.location.href = `tel:${first.phone}`; } catch {}
+  }
 
   // Location, then the server SMS (only if the server really sends it), else the phone's SMS app
   const c = await here();
@@ -1960,7 +2048,8 @@ $('sos-call-now')?.addEventListener('click', () => {
 });
 
 // Interactive Safety Countdown: "Are you okay?" in native language
-function startSosCountdown() {
+function startSosCountdown(opts = {}) {
+  const reason = opts?.reason || 'manual';
   if (!$('sos-over').hidden) return; // already counting down (tap + hold could both fire)
   sosCancelled = false;
   const lang = pf.lang || hm.s.lang || 'en-IN';
@@ -1968,14 +2057,15 @@ function startSosCountdown() {
   let n = 15;
 
   $('sos-n').textContent = n;
-  $('sos-q').textContent = cfg.q;
+  const prompt = reason === 'crash' ? (CRASH_Q[lang] || CRASH_Q['en-IN']) : cfg.q;
+  $('sos-q').textContent = prompt;
   $('sos-sub').textContent = cfg.sub;
   $('sos-cancel').textContent = cfg.btnOk;
   $('sos-call-now').textContent = cfg.btnCall;
   $('sos-over').hidden = false;
 
   // Ask aloud first; start listening only after the question ends, so the app never hears itself say "okay"
-  talk(cfg.q, lang).finally(() => { if (!sosCancelled && !$('sos-over').hidden) startSosListening(cfg, lang); });
+  talk(prompt, lang).finally(() => { if (!sosCancelled && !$('sos-over').hidden) startSosListening(cfg, lang); });
   startSosTimer(cfg, lang, n);
 }
 
@@ -2062,9 +2152,7 @@ async function refreshWeek() {
   $('hm-week').textContent = inr(earned);
 }
 let rcDays = 7; let rcText = '';
-let lastScreenBeforeReceipt = 'home';
-async function openReceipt(fromScreen = 'home') {
-  lastScreenBeforeReceipt = fromScreen;
+async function openReceipt() {
   $('rc-title').textContent = hT(17);
   $('rc-back').textContent = hT(30);
   $('rc-share').textContent = hT(29);
@@ -2109,11 +2197,8 @@ document.querySelectorAll('.rc-tab').forEach((b) => b.addEventListener('click', 
   document.querySelectorAll('.rc-tab').forEach((x) => x.classList.toggle('on', x === b));
   rcDays = +b.dataset.days; renderReceipt();
 }));
-$('hm-rcpt').addEventListener('click', () => openEarnings());
-$('rc-back').addEventListener('click', () => {
-  if (lastScreenBeforeReceipt === 'income') show('income');
-  else startHome();
-});
+$('hm-rcpt').addEventListener('click', openReceipt);
+$('rc-back').addEventListener('click', startHome);
 $('rc-share').addEventListener('click', async () => {
   let text = rcText;
   const link = getToken() ? await makeReceipt(rcDays) : null;
@@ -2253,7 +2338,7 @@ function renderHero() {
 // Tap the orb: stops Veloce if it is speaking, then listens
 $('hm-orb').addEventListener('click', () => {
   if (speakingNow > 0) interruptSpeech();
-  homeVoiceActive = true; // background mic resumes after this listen ends (starting it now would fight the orb mic)
+  if (!homeVoiceActive) startDashboardVoice();
   orbListen('menu');
 });
 // Tap the greeting to edit language, name and age
@@ -2319,11 +2404,7 @@ async function orbListen(mode = 'menu', { quiet = false } = {}) {
   if (hm.busy && mode === 'menu') return;
   const my = ++orbSeq;
   hm.busy = true; hm.mode = mode;
-  if (homeRec) {
-    try { homeRec.abort(); } catch { /* ignore */ } homeRec = null;
-    await new Promise((r) => setTimeout(r, 350)); // phones need the old mic released before a new one starts
-    if (my !== orbSeq) return;
-  }
+  if (homeRec) { try { homeRec.abort(); } catch { /* ignore */ } homeRec = null; }
   $('hm-orb').classList.add('listening'); $('hm-state').textContent = hT(7);
   $('hm-route-mic')?.classList.toggle('listening', mode === 'dest');
   if (mode === 'dest' && $('hm-route-sub')) $('hm-route-sub').textContent = hT(33);
@@ -2332,7 +2413,6 @@ async function orbListen(mode = 'menu', { quiet = false } = {}) {
     $('hm-heard').textContent = `“${heard}”`;
     if (mode === 'dest') return startRide(heard);
     if (mode === 'drop') return addDelivery(heard);
-    if (mode === 'order') return runOrderCheck(heard, { askAgain: true });
     if (mode === 'stop') { if (await stopHeard(delCtx(), heard)) return; return routeHeard(heard); }
     if (mode === 'amount') return amountHeard(heard);
     if (mode === 'near') {
@@ -2365,8 +2445,6 @@ async function routeHeard(heard, { quiet = false } = {}) {
   const intent = parseIntent(heard);
   if (intent === 'sos' || SOS_ANY_LANG.test(heard)) { startSosCountdown(); return; } // "bachao", "രക്ഷിക്കൂ"… in every language
   // A screenshot route is running: "call", "navigate", "done", "next" act on the current stop
-  // "45 rupees, 6 km, pickup 1.5" -> is this order worth it?
-  if (looksLikeOrder(heard)) return runOrderCheck(heard);
   const stop0 = getDeliveries()[0];
   if (stop0 && (stop0.phone || stop0.address) && (await stopHeard(delCtx(), heard))) return;
   const near = nearbyIntent(heard, { rideTo: hm.s.ride?.to });
@@ -2383,10 +2461,8 @@ async function routeHeard(heard, { quiet = false } = {}) {
     if (OPT_WORDS.ride.test(heard)) return askDestination();
     if (OPT_WORDS.earn.test(heard) || intent === 'summary') return openEarnings();
   }
-  // Just a place name ("Thrithala", "go to Kochi") starts a ride. Never a question, a sentence or background noise.
   const cleanPlace = extractPlace(heard);
-  if (!quiet && cleanPlace && cleanPlace.length >= 3 && !hasNumber && !QUESTION.test(heard)
-      && heard.split(/\s+/).length <= 4) {
+  if (cleanPlace && cleanPlace.length >= 3 && !hasNumber) {
     stopDashboardVoice();
     startRide(cleanPlace);
     return;
@@ -2422,7 +2498,6 @@ const aTthinking = () => ({ 'hi-IN': 'सोच रहे हैं…', 'mr-IN'
 
 document.querySelectorAll('#hm-opts .hm-opt').forEach((b) => b.addEventListener('click', () => {
   const o = b.dataset.opt;
-  if (speakingNow > 0) interruptSpeech(); // a new menu stops the last menu's voice
   if (o === 'ride') askDestination();
   if (o === 'earn') openEarnings();
   if (o === 'del') openDeliveries();
@@ -2501,24 +2576,28 @@ async function openSettingsMenu() {
     ctCard.append(cr1, cr2, editCt);
     wrap.append(ctCard);
 
-    // 5. Bike costs for the order check
-    const costCard = el('div', 'st-card');
-    costCard.append(el('div', 'st-title', `🧮 ${pT(pf.lang, 20)}`));
-    const cur = riderCosts();
-    [['petrol', 14, '1'], ['mileage', 15, '1'], ['wear', 16, '0.1'], ['target', 17, '0.5']].forEach(([key, li, step]) => {
-      const lab = el('label', 'st-cost');
-      const inp = el('input');
-      inp.type = 'number'; inp.inputMode = 'decimal'; inp.min = '0'; inp.step = step; inp.value = String(cur[key]);
-      inp.addEventListener('change', async () => {
-        const v = parseFloat(inp.value);
-        if (!(v >= 0)) { inp.value = String(riderCosts()[key]); return; }
-        hm.s.costs = { ...(hm.s.costs || {}), [key]: v };
-        try { await saveSettings({ costs: hm.s.costs }); toast(pT(pf.lang, 21)); } catch { /* ignore */ }
-      });
-      lab.append(el('span', '', pT(pf.lang, li)), inp);
-      costCard.append(lab);
-    });
-    wrap.append(costCard);
+    // 5. Automatic Crash & Fall Detection Card
+    const crashCard = el('div', 'st-card');
+    crashCard.append(el('div', 'st-title', '🚨 Automatic Crash & Fall Detection'));
+    const crInfo = el('div', 'st-row');
+    crInfo.innerHTML = `<span>Accelerometer Sensor:</span> <b>${crashDetectionEnabled ? 'Active (Sensor ON)' : 'OFF'}</b>`;
+    const crActions = el('div', 'st-theme-opts');
+    const toggleCrashBtn = el('button', `st-theme-btn ${crashDetectionEnabled ? 'active' : ''}`, crashDetectionEnabled ? '🛡️ Enabled' : 'Disabled');
+    toggleCrashBtn.onclick = () => {
+      crashDetectionEnabled = !crashDetectionEnabled;
+      toggleCrashBtn.textContent = crashDetectionEnabled ? '🛡️ Enabled' : 'Disabled';
+      toggleCrashBtn.classList.toggle('active', crashDetectionEnabled);
+      crInfo.querySelector('b').textContent = crashDetectionEnabled ? 'Active (Sensor ON)' : 'OFF';
+      toast(crashDetectionEnabled ? 'Crash detection enabled' : 'Crash detection disabled');
+    };
+    const testCrashBtn = el('button', 'st-theme-btn', '⚡ Test Crash Alert');
+    testCrashBtn.onclick = () => {
+      closePanel();
+      startSosCountdown({ reason: 'crash' });
+    };
+    crActions.append(toggleCrashBtn, testCrashBtn);
+    crashCard.append(crInfo, crActions);
+    wrap.append(crashCard);
 
     p.append(wrap);
   });
@@ -2586,43 +2665,20 @@ async function amountHeard(text) {
   if (routeStop) { openDeliveries(false); await announceNext(delCtx()); }
 }
 
-// ---------- 2. Check earnings (Income Statistics) ----------
+// ---------- 2. Check earnings ----------
 async function openEarnings() {
   await refreshToday();
   const t = hm.today || { earnings: 0, expenses: 0, net: 0, trips: 0 };
-  closePanel();
-  show('income');
-  openIncomeStatsView({
-    lang: pf.lang,
-    onBack: () => show('home'),
-    onCheckProfit: () => askOrder(),
-    onViewReceipt: () => openReceipt('income'),
-    onToggleTheme: (dark) => setTheme(dark ? 'dark' : 'light'),
+  const week = (await entriesSince(7)).filter((e) => e.type === 'earning').reduce((a, e) => a + e.amount, 0);
+  panel((p) => {
+    p.append(el('h3', 'hm-ph', wT(2)));
+    const big = el('div', 'hm-pnet'); big.append(el('b', t.net < 0 ? 'neg' : '', inr(t.net)), el('span', '', hT(4))); p.append(big);
+    const grid = el('div', 'hm-split');
+    [[hT(2), inr(t.earnings)], [hT(3), inr(t.expenses)], [hT(5), String(t.trips)]].forEach(([k, v]) => { const d = el('div'); d.append(el('span', '', k), el('b', '', v)); grid.append(d); });
+    p.append(grid);
+    p.append(el('p', 'hm-pweek', `${wT(16)}: ${inr(week)}`));
   });
   talk(hT(25, { e: sayAmt(t.earnings), s: sayAmt(t.expenses), n: sayAmt(t.net) }), pf.lang);
-}
-
-// ---------- Order check: real profit after petrol + bike wear, pickup distance included ----------
-const riderCosts = () => ({ ...DEFAULT_COSTS, ...(hm.s.costs || {}) });
-async function runOrderCheck(text, { askAgain = false, quietPanel = false } = {}) {
-  const o = parseOrderSpeech(toAsciiDigits(String(text || '')));
-  if (!o) {
-    $('hm-heard').textContent = pT(pf.lang, 18);
-    await talk(pT(pf.lang, 18), pf.lang);
-    if (askAgain) orbListen('order');
-    return false;
-  }
-  const r = checkOrder(o, riderCosts());
-  if (!quietPanel) showCheck(r, pf.lang, { panel, el });
-  await talk(sayCheck(r, pf.lang, sayAmt), pf.lang);
-  return r;
-}
-async function askOrder() {
-  if (!$('home').classList.contains('active')) show('home'); // the result card lives on home (e.g. asked from Income Statistics)
-  closePanel();
-  $('hm-heard').textContent = pT(pf.lang, 1);
-  await talk(pT(pf.lang, 1), pf.lang);
-  orbListen('order');
 }
 
 // ---------- 3. Pending deliveries (added by the rider; Swiggy/Zomato don't share orders) ----------
@@ -2702,12 +2758,6 @@ function startRideMode(place, { onEnd } = {}) {
       await refreshToday();
       const t = hm.today || { earnings: 0, expenses: 0, net: 0 };
       talk(hT(25, { e: sayAmt(t.earnings), s: sayAmt(t.expenses), n: sayAmt(t.net) }), pf.lang);
-    },
-    onOrderText: async (t) => {
-      if (!looksLikeOrder(toAsciiDigits(t))) return false;
-      const r = checkOrder(parseOrderSpeech(toAsciiDigits(t)), riderCosts());
-      await talk(sayCheck(r, pf.lang, sayAmt), pf.lang);
-      return true;
     },
     onEntryText: async (t) => {
       const entry = parseEntry(toAsciiDigits(t));

@@ -92,20 +92,50 @@ export function nearbyIntent(text, { rideTo } = {}) {
 // ---------- location + network helpers ----------
 let lastFix = null;
 // Ride mode's live GPS (watchPosition) reports every fix here, so answers never wait for a new satellite fix
-export function noteFix(lat, lon) { if (Number.isFinite(lat) && Number.isFinite(lon)) lastFix = { lat, lon, at: Date.now() }; }
+export function noteFix(lat, lon) {
+  if (Number.isFinite(lat) && Number.isFinite(lon)) {
+    lastFix = { lat, lon, at: Date.now() };
+    try { localStorage.setItem('veloce_last_fix', JSON.stringify(lastFix)); } catch {}
+  }
+}
+
+// Restore cached position from storage if available
+try {
+  const saved = localStorage.getItem('veloce_last_fix');
+  if (saved) {
+    const parsed = JSON.parse(saved);
+    if (parsed && Number.isFinite(parsed.lat) && Number.isFinite(parsed.lon)) lastFix = parsed;
+  }
+} catch {}
+
 export function getPosition() {
+  // If we have any recent fix within 15 minutes, return IMMEDIATELY for zero lag!
+  if (lastFix && Date.now() - (lastFix.at || 0) < 15 * 60e3) {
+    // Background refresh
+    try {
+      navigator.geolocation?.getCurrentPosition?.((p) => {
+        noteFix(p.coords.latitude, p.coords.longitude);
+      }, () => {}, { timeout: 6000, maximumAge: 30000 });
+    } catch {}
+    return Promise.resolve(lastFix);
+  }
   return new Promise((resolve, reject) => {
-    // A fix from the last 20 s is good enough for "nearest petrol pump": answer at once
-    if (lastFix && Date.now() - lastFix.at < 20e3) { resolve(lastFix); return; }
-    if (!navigator.geolocation) { reject(Object.assign(new Error('no gps'), { code: 'nogps' })); return; }
+    if (!navigator.geolocation) {
+      if (lastFix) { resolve(lastFix); return; }
+      reject(Object.assign(new Error('no gps'), { code: 'nogps' }));
+      return;
+    }
     let done = false;
     const finish = (fn) => { if (!done) { done = true; fn(); } };
-    // Phones can take 5-10 s for a fresh high-accuracy fix: after 3 s use the last known one (if under 5 min old)
-    setTimeout(() => { if (lastFix && Date.now() - lastFix.at < 5 * 60e3) finish(() => resolve(lastFix)); }, 3000);
+    // Instant fallback if GPS satellite acquisition takes > 800ms
+    setTimeout(() => { if (lastFix) finish(() => resolve(lastFix)); }, 800);
     navigator.geolocation.getCurrentPosition(
-      (p) => { lastFix = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; finish(() => resolve(lastFix)); },
-      (e) => finish(() => (lastFix && Date.now() - lastFix.at < 5 * 60e3 ? resolve(lastFix) : reject(Object.assign(new Error('gps'), { code: e?.code === 1 ? 'denied' : 'nogps' })))),
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+      (p) => {
+        noteFix(p.coords.latitude, p.coords.longitude);
+        finish(() => resolve(lastFix));
+      },
+      (e) => finish(() => (lastFix ? resolve(lastFix) : reject(Object.assign(new Error('gps'), { code: e?.code === 1 ? 'denied' : 'nogps' })))),
+      { enableHighAccuracy: true, timeout: 4000, maximumAge: 30000 },
     );
   });
 }
@@ -276,14 +306,15 @@ export async function findPlaces({ kind, query, center, radiusKm = 5 }) {
   return list;
 }
 
-// Where is a named place (searched near the rider first)?
+// Where is a named place (searched near the rider first, then nationwide)?
 export async function geocode(place, here) {
-  // Fast search with Photon first (instant, eliminates Nominatim delay)
+  // 1. Fast search with Photon (India-wide if specific town/city or nearby)
   try {
+    const q = encodeURIComponent(place);
     const photonUrl = here
-      ? `https://photon.komoot.io/api/?q=${encodeURIComponent(place)}&lat=${here.lat}&lon=${here.lon}&limit=3`
-      : `https://photon.komoot.io/api/?q=${encodeURIComponent(place)}&limit=3`;
-    const res = await getJSON(photonUrl, {}, 3500);
+      ? `https://photon.komoot.io/api/?q=${q}&lat=${here.lat}&lon=${here.lon}&limit=5`
+      : `https://photon.komoot.io/api/?q=${q}&limit=5`;
+    const res = await getJSON(photonUrl, {}, 2500);
     if (res.features && res.features.length) {
       const f = res.features[0];
       const [lon, lat] = f.geometry?.coordinates || [];
@@ -293,13 +324,24 @@ export async function geocode(place, here) {
     }
   } catch {}
 
-  // Fallback to Nominatim
+  // 1b. If biased search didn't get it, try nationwide Photon without location bias
   try {
-    const d = 0.6; // ~65 km box, preferred but not strict
+    const q = encodeURIComponent(place);
+    const res = await getJSON(`https://photon.komoot.io/api/?q=${q}&limit=5`, {}, 2500);
+    if (res.features && res.features.length) {
+      const f = res.features[0];
+      const [lon, lat] = f.geometry?.coordinates || [];
+      if (lat != null && lon != null) {
+        return { name: f.properties?.name || place, lat: +lat, lon: +lon };
+      }
+    }
+  } catch {}
+
+  // 2. Nominatim with wide India search
+  try {
     const params = { q: place, limit: '1', countrycodes: 'in' };
-    if (here) Object.assign(params, { viewbox: `${here.lon - d},${here.lat + d},${here.lon + d},${here.lat - d}` });
     const res = await nominatim(params);
-    if (res && res.length) return { name: res[0].name || place, lat: +res[0].lat, lon: +res[0].lon };
+    if (res && res.length) return { name: res[0].name || res[0].display_name?.split(',')?.[0] || place, lat: +res[0].lat, lon: +res[0].lon };
   } catch {}
   return null;
 }

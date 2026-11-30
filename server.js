@@ -133,68 +133,6 @@ function joinWavs(bufs) {
   return out;
 }
 
-// ---------- Speech to text (Sarvam Saarika) ----------
-// POST /api/stt?lang=hi-IN   body: raw recording bytes (audio/webm, audio/mp4, audio/ogg, audio/wav)
-//   -> {transcript, lang}
-// Errors are JSON {error}: 400 bad input, 413 too big, 429 too many, 503 key not set, 502 Sarvam failure,
-// 504 timeout. public/js/voice.js switches to the phone recogniser on any error.
-const STT_MODEL = (process.env.SARVAM_STT_MODEL || '').trim(); // empty = Sarvam's default (saarika)
-const STT_TIMEOUT_MS = 12000; // below the client's 15 s so the rider gets an answer, not a hang
-const STT_MAX_BYTES = 4 * 1024 * 1024; // the client stops recording well before this
-const sttBody = express.raw({ type: () => true, limit: STT_MAX_BYTES });
-
-app.post('/api/stt', (req, res, next) => {
-  if (!hasSarvamKey()) return res.status(503).json({ error: 'key not set' });
-  if (!allow(`stt:${req.ip}`, 30, 60e3)) return res.status(429).json({ error: 'too many voice requests, try again shortly' });
-  return sttBody(req, res, next);
-}, async (req, res) => {
-  const audio = Buffer.isBuffer(req.body) ? req.body : null;
-  if (!audio || audio.length < 1000) return res.status(400).json({ error: 'audio is required' });
-  const lang = normLang(req.query.lang || 'hi-IN');
-  if (!lang) return res.status(400).json({ error: `lang not supported: ${req.query.lang}` });
-
-  const type = String(req.get('content-type') || 'audio/webm').split(';')[0].trim().toLowerCase();
-  const ext = { 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mpeg': 'mp3' }[type] || 'webm';
-  const form = new FormData();
-  form.append('file', new Blob([audio], { type }), `speech.${ext}`);
-  form.append('language_code', lang);
-  if (STT_MODEL) form.append('model', STT_MODEL);
-
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), STT_TIMEOUT_MS);
-  let status;
-  let data = null;
-  try {
-    const r = await fetch(`${SARVAM_BASE}/speech-to-text`, {
-      method: 'POST',
-      headers: { 'api-subscription-key': sarvamKey() },
-      body: form,
-      signal: ctrl.signal,
-    });
-    status = r.status;
-    try { data = await r.json(); } catch { /* non-JSON error body */ }
-  } catch (err) {
-    const timedOut = err?.name === 'AbortError';
-    console.warn(`STT ${timedOut ? 'timeout' : 'network error'}: ${err?.message}`);
-    return res.status(timedOut ? 504 : 502).json({ error: timedOut ? 'voice service timed out' : 'voice service unreachable' });
-  } finally {
-    clearTimeout(timer);
-  }
-
-  if (status < 200 || status >= 300) {
-    const msg = sarvamMessage(data) || `Sarvam returned ${status}`;
-    console.warn(`STT failed ${status}: ${msg}`);
-    if (status === 402) return res.status(402).json({ error: 'voice credits used up', detail: msg });
-    if (status === 429) return res.status(429).json({ error: 'too many voice requests, try again shortly', detail: msg });
-    if (status === 400 || status === 422) return res.status(400).json({ error: 'voice service rejected the request', detail: msg });
-    return res.status(502).json({ error: 'voice service failed', detail: msg });
-  }
-
-  const transcript = typeof data?.transcript === 'string' ? data.transcript.trim() : '';
-  res.set('Cache-Control', 'no-store');
-  return res.json({ transcript, lang: data?.language_code || lang });
-});
-
 // =====================================================================================
 // Rider data: OTP login, profile, entry sync, summary, receipts, SOS, account, admin.
 // The phone's IndexedDB is the source of truth for the UI; this is the synced copy.
@@ -563,6 +501,30 @@ api.post('/receipt', auth, async (req, res) => {
   return res.json({ ok: true, id, url: `/r/${id}` });
 });
 
+// Automated Outbound Voice Call (Twilio Voice)
+async function triggerOutboundVoiceCall({ to, who, where, vehicleNo }) {
+  const sid = process.env.TWILIO_ACCOUNT_SID;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  const from = process.env.TWILIO_PHONE_NUMBER;
+  if (!sid || !token || !from || !to) return false;
+  try {
+    const twiml = `<Response><Say voice="Polly.Aditi">Emergency alert from Veloce! Rider ${who} needs immediate assistance. An accident or emergency has been reported. Live GPS location has been sent to your phone via SMS. Please check your messages and assist now.</Say></Response>`;
+    const params = new URLSearchParams({ To: to, From: from, Twiml: twiml });
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Basic ' + Buffer.from(`${sid}:${token}`).toString('base64'),
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('Twilio voice call error:', err?.message);
+    return false;
+  }
+}
+
 // POST /api/sos {lat, lng} -> {sent:true} | {sent:false, reason}
 api.post('/sos', auth, async (req, res) => {
   const coord = (v, max) => (v == null || v === '' ? null : (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= max ? Number(v) : undefined));
@@ -573,13 +535,23 @@ api.post('/sos', auth, async (req, res) => {
   await state.db.addSos({ id: crypto.randomUUID(), userId: u.id, lat, lng, ts: nowIso() });
 
   if (!smsKey()) return res.json({ ok: true, sent: false, reason: 'key not set' });
-  const numbers = profileOut(u).contacts.map((c) => c.phone.slice(3));
+  const contacts = profileOut(u).contacts || [];
+  const numbers = contacts.map((c) => c.phone.slice(3));
   if (!numbers.length) return res.json({ ok: true, sent: false, reason: 'no contacts' });
   if (!allow(`sos:${u.id}`, 5, 10 * 60e3)) return res.status(429).json({ ok: true, sent: false, reason: 'too many SOS messages, call instead' });
   const where = lat != null && lng != null ? `https://maps.google.com/?q=${lat.toFixed(5)},${lng.toFixed(5)}` : 'location not available';
   const who = u.name || 'a Veloce rider';
   const message = `SOS from ${who}. Needs help now. Location: ${where}${u.vehicle_no ? ` Vehicle: ${u.vehicle_no}` : ''} - Veloce`;
+  
+  // 1. Fast2SMS automated SMS
   const sent = await fast2sms({ route: 'q', message, language: 'english', flash: 0, numbers: numbers.join(',') });
+
+  // 2. Automated Phone Call to primary emergency contact
+  const primaryPhone = contacts[0]?.phone;
+  if (primaryPhone) {
+    triggerOutboundVoiceCall({ to: primaryPhone, who, where, vehicleNo: u.vehicle_no }).catch(() => {});
+  }
+
   return res.json(sent ? { ok: true, sent: true } : { ok: true, sent: false, reason: 'sms failed' });
 });
 

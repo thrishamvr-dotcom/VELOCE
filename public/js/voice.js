@@ -105,8 +105,14 @@ export function stopListening() {
 }
 
 export function stopSpeaking() {
-  if (speaking) speaking.abort();
-  try { globalThis.speechSynthesis?.cancel(); } catch { /* ignore */ }
+  if (speaking) {
+    try { speaking.abort?.(); } catch {}
+    speaking = null;
+  }
+  try {
+    globalThis.speechSynthesis?.pause?.();
+    globalThis.speechSynthesis?.cancel?.();
+  } catch { /* ignore */ }
 }
 
 // ---------- listen ----------
