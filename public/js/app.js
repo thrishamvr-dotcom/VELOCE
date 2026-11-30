@@ -478,7 +478,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=35').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=37').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -2618,6 +2618,7 @@ async function runOrderCheck(text, { askAgain = false, quietPanel = false } = {}
   return r;
 }
 async function askOrder() {
+  if (!$('home').classList.contains('active')) show('home'); // the result card lives on home (e.g. asked from Income Statistics)
   closePanel();
   $('hm-heard').textContent = pT(pf.lang, 1);
   await talk(pT(pf.lang, 1), pf.lang);
