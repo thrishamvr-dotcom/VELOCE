@@ -26,6 +26,10 @@ const rT = (lang, i) => (R[lang] || R['en-IN'])[i];
 // What the rider may say during a ride (10 languages + English/Hinglish)
 export const SOS_WORDS = /\bsos\b|\bhelp\b|bachao|bachaao|emergency|accident|बचाओ|मदद करो|इमरजेंसी|एक्सीडेंट|वाचवा|অ্যাক্সিডেন্ট|বাঁচাও|காப்பாற்று|விபத்து|కాపాడండి|కాపాడు|ప్రమాదం|ಕಾಪಾಡಿ|ಅಪಘಾತ|രക്ഷിക്കൂ|രക്ഷിക്കണേ|അപകടം|બચાવો|અકસ્માત|ਬਚਾਓ|ਹਾਦਸਾ/i;
 const CANCEL_WORDS = /cancel|\bstop\b|ruko|\bnahi\b|\bno\b|theek hoon|thik hoon|i'?m ok|रुको|नहीं|ठीक हूँ|रद्द|थांबा|নাহ|বাতিল|ঠিক আছি|வேண்டாம்|நிறுத்து|சரியாக இருக்கிறேன்|వద్దు|ఆపు|బాగున్నాను|ಬೇಡ|ನಿಲ್ಲಿಸಿ|ಚೆನ್ನಾಗಿದ್ದೇನೆ|വേണ്ട|നിർത്തൂ|കുഴപ്പമില്ല|ના|રોકો|ઠીક છું|ਨਹੀਂ|ਰੁਕੋ|ਠੀਕ ਹਾਂ/i;
+// "End ride" in every language (the button's own words too): ride word + end/stop word, or plain "end/stop ride"
+const END_RIDE_WORDS = new RegExp('(end|stop|finish|close|exit)\\s+(the\\s+)?(ride|trip)|(ride|trip)\\s+(end|over|finish|complete|khatam|band)'
+  + '|(ride|trip|राइड|सवारी|রাইড|ரைடு?|ரைட்|சவாரி\\S*|రైడ్|ರೈಡ್|റൈഡ്|യാത്ര\\S*|રાઇડ|સવારી|ਰਾਈਡ|ਸਵਾਰੀ)\\s*'
+  + '(पूरी|पूर्ण|खत्म|ख़त्म|बंद|समाप्त|थांबव|শেষ|বন্ধ|முடி|நிறுத்த|ముగి|ఆపు|ఆపం|ಮುಗಿ|ನಿಲ್ಲಿ|ನಿಲ್ಲಿಸ|അവസാനി|നിർത്ത|തീർ|പૂરી|પૂરી|બંધ|ખતમ|ਪੂਰੀ|ਬੰਦ|ਖ਼ਤਮ|ਖਤਮ)', 'i');
 const DONE_WORDS = /ride done|ride over|reached|delivered|pahunch gaya|pahuch gaya|ho gaya|पहुँच गया|पहुंच गया|डिलीवर|पोहोचलो|পৌঁছে গেছি|வந்துவிட்டேன்|சேர்ந்தேன்|చేరుకున్నాను|ತಲುಪಿದೆ|എത്തി|ഡെലിവർ ചെയ്തു|પહોંચી ગયો|ਪਹੁੰਚ ਗਿਆ|delivery done|डिलिव्हर|झाली|झाले|ডেলিভারি|হয়ে গেছে|டெலிவரி|முடிந்தது|డెలివరీ|అయిపోయింది|ಡೆಲಿವರಿ|ಆಯಿತು|ഡെലിവറി|കഴിഞ്ഞു|ડિલિવરી|થઈ ગયું|ਡਿਲੀਵਰੀ|ਹੋ ਗਿਆ/i;
 const MUTE_WORDS = /mic (off|band)|stop listening|be quiet|chup|माइक बंद|चुप|मायक बंद|মাইক বন্ধ|மைக் ஆஃப்|మైక్ ఆఫ్|ಮೈಕ್ ಆಫ್|മൈക്ക് ഓഫ്|માઇક બંધ|ਮਾਈਕ ਬੰਦ/i;
 
@@ -731,6 +735,7 @@ async function handle(text) {
   st.heard.textContent = `“${text}”`;
   // An SOS countdown is running: listen for "cancel / main theek hoon"
   if (ctx.sosActive()) return; // the SOS screen listens for "I'm okay" itself
+  if (END_RIDE_WORDS.test(text)) { endRide(); return; } // before anything else: "end ride" must always work
   const hasNumber = /\d/.test(text);
   const near = nearbyIntent(text, { rideTo: ctx.place });
   const placeCue = near?.type === 'place' && PLACE_CUE.test(text);

@@ -478,7 +478,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=38').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=39').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -2286,7 +2286,7 @@ const wT = (i, vars = {}) => String((W[pf.lang] || W['en-IN'])[i]).replace(/\{(\
 // Spoken words that pick an option, in all 10 languages (plus common English/Hinglish)
 const OPT_WORDS = {
   ride: /ride|trip|drive|navigat|savari|sawari|chalo|shuru|सवारी|राइड|ट्रिप|चलो|शुरू|सुरू|चला|রাইড|যাত্রা|চলো|சவாரி|பயணம்|ரைடு|ரைட்|போகலாம்|రైడ్|ప్రయాణం|వెళ్దాం|ರೈಡ್|ಪ್ರಯಾಣ|ಹೋಗೋಣ|റൈഡ്|യാത്ര|പോകാം|ട്രിപ്പ്|રાઇડ|સવારી|ચાલો|ਰਾਈਡ|ਸਵਾਰੀ|ਚੱਲੋ/i,
-  earn: /earn|income|money|how much|kamai|kitna|hisaab|hisab|कमाई|कितना|हिसाब|पैसे|किती|हिशोब|আয়|কত|হিসাব|টাকা|வருமானம்|சம்பா|எவ்வளவு|கணக்கு|సంపాదన|ఎంత|లెక్క|డబ్బు|ಗಳಿಕೆ|ಎಷ್ಟು|ಲೆಕ್ಕ|ಹಣ|വരുമാനം|എത്ര|കണക്ക്|പൈസ|കാശ്|કમાણી|કેટલું|હિસાબ|પૈસા|ਕਮਾਈ|ਕਿੰਨਾ|ਹਿਸਾਬ|ਪੈਸੇ/i,
+  earn: /earn|income|money|how much|kamai|kitna|hisaab|hisab|कमाई|कितना|हिसाब|पैसे|किती|हिशोब|আয়|কত|হিসাব|টাকা|வருமானம்|சம்பா|எவ்வளவு|கணக்கு|సంపాదన|ఎంత|లెక్క|డబ్బు|ಗಳಿಕೆ|ಎಷ್ಟು|ಲೆಕ್ಕ|ಹಣ|വരുമാനം|എത്ര|കണക്ക്|പൈസ|കാശ്|કમાણી|કેટલું|હિસાબ|પૈસા|ਕਮਾਈ|ਕਿੰਨਾ|ਹਿਸਾਬ|ਪੈਸੇ|statistic|stats|revenue|profit|आमदनी|आंकड़े|आँकड़े|उत्पन्न|मिळकत|উপার্জন|রোজগার|வருமான|ஆதாயம்|ఆదాయ|సంపాదన|ಆದಾಯ|ವರಮಾನ|ಸಂಪಾದನೆ|വരുമാന|സമ്പാദ്യ|ആദായ|സ്ഥിതിവിവര|ലാഭ|આવક|કમાઈ|ਆਮਦਨ|ਆਮਦਨੀ/i,
   del: /deliver|order|pending|parcel|डिलीवरी|डिलिव्हरी|ऑर्डर|बाकी|पार्सल|ডেলিভারি|অর্ডার|বাকি|டெலிவரி|ஆர்டர்|நிலுவை|డెలివరీ|ఆర్డర్|పెండింగ్|ಡೆಲಿವರಿ|ಆರ್ಡರ್|ಬಾಕಿ|ഡെലിവറി|ഓർഡർ|ബാക്കി|ડિલિવરી|ઓર્ડર|બાકી|ਡਿਲੀਵਰੀ|ਆਰਡਰ|ਬਾਕੀ/i,
   settings: /setting|settings|profile|dark mode|light mode|theme|सेट|सेटिंग|सेटिंग्स|प्रोफाइल|സെറ്റി|സെറ്റിംഗ്|അമൈപ്പുകൾ|సెట్టి/i,
 };
