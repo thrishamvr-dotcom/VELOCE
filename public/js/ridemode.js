@@ -5,6 +5,7 @@
 
 import { nearbyIntent, answerNearby, getPosition, geocode, routeInfo, sayDist, sayMin, mapsLink, fetchLiveNavigationRoute, noteFix } from './nearby.js';
 import { answerAsk, QUESTION, PLACE_CUE } from './ask.js';
+import { startHeadset, stopHeadset } from './headset.js';
 
 // [0 title, 1 listening, 2 speaking, 3 paused, 4 pause mic, 5 resume mic, 6 end ride, 7 hint,
 //  8 started (spoken), 9 paused (spoken), 10 cancelled, 11 no mic support]
@@ -527,6 +528,20 @@ export function openRideMode(ctx) {
     else setTimeout(startRec, 350);
   };
   window.addEventListener('veloce-speaking', st.onSpeak);
+  // Bluetooth helmet button: press = talk (or stop Veloce talking); next / previous track = next turn / repeat
+  startHeadset({
+    title: `Veloce · ${ctx.place}`,
+    onPress: () => {
+      if (!st) return;
+      playNavChime(); // a short beep: "I'm listening"
+      if (st.speaking) { ctx.interrupt?.(); return; } // the mic comes back by itself when Veloce stops
+      if (st.paused) { resume(); return; }
+      setState('listening');
+      if (!st.rec) startRec();
+    },
+    onNext: () => st?.advanceStep?.(),
+    onPrev: () => st?.repeatStep?.(),
+  });
   st.onVis = () => { if (document.visibilityState === 'visible' && st) { keepAwake(); startRec(); } };
   document.addEventListener('visibilitychange', st.onVis);
 
@@ -624,6 +639,7 @@ export function closeRideMode() {
     try { navigator.geolocation.clearWatch(st.watchId); } catch {}
   }
   stopRec();
+  stopHeadset();
   clearInterval(st.timer);
   window.removeEventListener('veloce-speaking', st.onSpeak);
   document.removeEventListener('visibilitychange', st.onVis);
