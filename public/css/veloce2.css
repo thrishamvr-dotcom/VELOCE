@@ -235,5 +235,12 @@ body.dark-mode .hm-card, body.dark-mode .hm-panel, body.dark-mode .hm-opt, body.
 .cp-mic { background: var(--hatchd), #B9583F; border: 1.6px solid var(--cream); box-shadow: 0 0 0 1.5px var(--ink0); width: 50px; height: 50px; border-radius: 52% 46% 55% 45% / 46% 55% 45% 54%; } .cp-mic.listening { background: #C92C1A; }
 .cp-input, body.dark-mode .cp-input { background: var(--cream); color: var(--ink0); border: 2px solid var(--ink0); border-radius: 12px 6px 14px 7px / 7px 13px 6px 14px; height: 50px; font-size: 15px; }
 .cp-send { background: var(--hatchd), #B9583F; border: 2px solid var(--ink0); border-radius: var(--rough); box-shadow: inset 0 0 0 1.3px rgba(248,235,225,.55); height: 50px; }
-#home > .demo-bar { position: absolute !important; z-index: 5; width: auto !important; max-width: none !important; margin: 0 !important; box-sizing: border-box; }
+#home > .demo-bar { position: relative; inset: auto; flex: none; z-index: 5; width: auto !important; max-width: none !important; margin: max(10px, env(safe-area-inset-top)) 12px 4px !important; }
+#home > .demo-bar[hidden] { display: none; }
 .cp-note-text, .cp-mood-line { overflow-wrap: anywhere; }
+
+/* Chai Point v48 parts in the sketch style */
+.cp-mood-hint { color: var(--cream2); font-size: 13px; } .cp-mix-bar { border: 1.4px solid var(--ink0); height: 11px; background: rgba(248,235,225,.14); }
+.cp-tr-row { font-size: 12.5px; color: #5E4339; margin: 0 0 9px; } .cp-tr-lbl, body.dark-mode .cp-tr-lbl { color: #7A2F1D; }
+.cp-tr-btn, body.dark-mode .cp-tr-btn { background: transparent; border: 1.4px solid var(--ink0); color: var(--ink0); font-size: 12.5px; min-height: 32px; border-radius: 10px 6px 12px 6px / 6px 11px 6px 12px; }
+.cp-clear, body.dark-mode .cp-clear { background: #D3E0BF; border-color: var(--ink0); color: #263815; }

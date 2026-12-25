@@ -6,7 +6,7 @@
 
 **Built during Craftathon (from 25 Dec 2026)**
 
-- Chai Point: a voice community for riders, with road alerts, tips, shift moods and Rider Radio, in 10 languages (Swadhiga).
+- Chai Point: a voice community for riders, with road alerts, tips, shift moods and Rider Radio, in 10 languages. Notes are translated into each rider's language, and the screen shows who is online, nearby and on the same route (Swadhiga).
 - Anonymous Chai Point notes carry no location.
 - Try demo: one tap opens the app with made-up data, no OTP. It never syncs and has no emergency contacts.
 

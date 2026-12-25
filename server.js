@@ -27,7 +27,7 @@ app.disable('x-powered-by');
 
 // Tells the client which voice engine to use. Never exposes the key itself.
 app.get('/api/config', (_req, res) => {
-  res.json({ sarvam: hasSarvamKey(), ask: hasSarvamKey() });
+  res.json({ sarvam: hasSarvamKey(), ask: hasSarvamKey(), translate: hasSarvamKey() });
 });
 
 app.get('/api/health', (_req, res) => {
@@ -797,6 +797,16 @@ const COMMUNITY_TTL_MS = {
   feeling: 7 * 24 * 3600e3, // rider feelings stay for 7 days
   mood: 12 * 3600e3,     // shift mood pulses last 12 hours
 };
+const TRANSLATE_LANGS = new Set(['en-IN', 'hi-IN', 'mr-IN', 'bn-IN', 'ta-IN', 'te-IN', 'kn-IN', 'ml-IN', 'gu-IN', 'pa-IN']);
+const TRANSLATE_NAMES = {
+  'en-IN': 'English', 'hi-IN': 'Hindi', 'mr-IN': 'Marathi', 'bn-IN': 'Bengali',
+  'ta-IN': 'Tamil', 'te-IN': 'Telugu', 'kn-IN': 'Kannada', 'ml-IN': 'Malayalam',
+  'gu-IN': 'Gujarati', 'pa-IN': 'Punjabi',
+};
+const translateCache = new Map(); // `${to}|${from}|${text}` -> translated text
+const presence = new Map(); // cid -> { lat, lng, dest, ts }
+const PRESENCE_TTL_MS = 90e3;
+
 const cleanText = (v, max) => [...String(v ?? '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
 const roundCoord = (v, max) => {
   if (v == null || v === '') return null;
@@ -805,16 +815,139 @@ const roundCoord = (v, max) => {
   // Round to 3 decimals (~110m) so rider homes/exact pins stay private
   return Math.round(n * 1000) / 1000;
 };
+function distKm(aLat, aLng, bLat, bLng) {
+  const R = 6371;
+  const dLat = ((bLat - aLat) * Math.PI) / 180;
+  const dLng = ((bLng - aLng) * Math.PI) / 180;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos((aLat * Math.PI) / 180) * Math.cos((bLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+function sameRoute(destA, destB) {
+  const a = String(destA || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+  const b = String(destB || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+  if (!a || !b) return false;
+  if (a.includes(b) || b.includes(a)) return true;
+  const wa = new Set(a.split(/\s+/).filter((w) => w.length >= 3));
+  const wb = b.split(/\s+/).filter((w) => w.length >= 3);
+  return wb.some((w) => wa.has(w));
+}
+function updatePresence(cid, lat, lng, dest) {
+  const now = Date.now();
+  for (const [k, v] of presence) {
+    if (now - v.ts > PRESENCE_TTL_MS) presence.delete(k);
+  }
+  const safeId = cleanText(cid, 64);
+  if (safeId) presence.set(safeId, { lat, lng, dest, ts: now });
+  let nearbyCount = 0;
+  let onMyRoute = 0;
+  for (const [k, v] of presence) {
+    if (k === safeId) continue;
+    if (lat != null && lng != null && v.lat != null && v.lng != null && distKm(lat, lng, v.lat, v.lng) <= 5) nearbyCount += 1;
+    if (dest && sameRoute(dest, v.dest)) onMyRoute += 1;
+  }
+  return { onlineNow: presence.size, nearbyCount, onMyRoute };
+}
+
+// POST /api/translate { text, from?, to } -> { ok, text, cached? }
+app.post('/api/translate', express.json({ limit: '8kb' }), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!hasSarvamKey()) return res.json({ ok: false, reason: 'no_key' });
+  if (!allow(`tr:${req.ip}`, 80, 60e3)) return res.json({ ok: false, reason: 'busy' });
+  const text = cleanText(req.body?.text, 300);
+  const to = normLang(req.body?.to || '');
+  const rawFrom = String(req.body?.from || 'auto').trim();
+  const from = rawFrom === 'auto' ? 'auto' : (normLang(rawFrom) || 'auto');
+  if (!text || !to || !TRANSLATE_LANGS.has(to)) return res.json({ ok: false, reason: 'bad_input' });
+  if (from !== 'auto' && from === to) return res.json({ ok: true, text, same: true });
+
+  const cacheKey = `${to}|${from}|${text}`;
+  if (translateCache.has(cacheKey)) return res.json({ ok: true, text: translateCache.get(cacheKey), cached: true });
+
+  const remember = (out) => {
+    const cleaned = cleanText(out, 360);
+    if (!cleaned) return null;
+    if (translateCache.size >= 500) translateCache.delete(translateCache.keys().next().value);
+    translateCache.set(cacheKey, cleaned);
+    return cleaned;
+  };
+
+  // 1) Try Sarvam native /translate API (best for Indian languages & colloquial speech)
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const r = await fetch(`${SARVAM_BASE}/translate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey() },
+        body: JSON.stringify({
+          input: text,
+          source_language_code: from,
+          target_language_code: to,
+          mode: 'colloquial',
+          model: (process.env.SARVAM_TRANSLATE_MODEL || '').trim() || 'mayura:v1',
+        }),
+        signal: ctrl.signal,
+      });
+      if (r.ok) {
+        const j = await r.json().catch(() => null);
+        const out = remember(j?.translated_text);
+        if (out) return res.json({ ok: true, text: out, engine: 'sarvam-translate' });
+      }
+    } finally { clearTimeout(timer); }
+  } catch { /* fall through to chat completion fallback */ }
+
+  // 2) Fallback: Sarvam chat model translation (handles mixed/informal scripts smoothly)
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const r = await fetch(`${SARVAM_BASE}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey() },
+        body: JSON.stringify({
+          model: ASK_MODEL,
+          temperature: 0.1,
+          max_tokens: 220,
+          reasoning_effort: null,
+          messages: [
+            { role: 'system', content: `Translate the rider message into natural, everyday ${TRANSLATE_NAMES[to] || 'English'}. Reply with ONLY the translated sentence, nothing else.` },
+            { role: 'user', content: text },
+          ],
+        }),
+        signal: ctrl.signal,
+      });
+      if (r.ok) {
+        const j = await r.json().catch(() => null);
+        const raw = String(j?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^["'“”]+|["'“”]+$/g, '');
+        const out = remember(raw);
+        if (out) return res.json({ ok: true, text: out, engine: 'sarvam-chat' });
+      }
+    } finally { clearTimeout(timer); }
+  } catch { /* return error below */ }
+
+  return res.json({ ok: false, reason: 'error' });
+});
 
 app.get('/api/community', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!state.db) return res.status(503).json({ ok: false, error: 'Database unavailable' });
   try {
+    const lat = roundCoord(req.query?.lat, 90);
+    const lng = roundCoord(req.query?.lng, 180);
+    const dest = cleanText(req.query?.dest, 80);
+    const cid = cleanText(req.query?.cid, 64) || `ip:${req.ip}`;
+    const live = updatePresence(cid, lat, lng, dest);
     const now = nowIso();
     const posts = await state.db.listCommunityPosts(now, 40);
     const moods = await state.db.communityMoodCounts(now);
     const moodTotal = moods.good + moods.busy + moods.tough + moods.tired;
-    return res.json({ ok: true, posts, moods, activeRiders: Math.max(moodTotal, new Set(posts.map((p) => p.author)).size) });
+    return res.json({
+      ok: true,
+      posts,
+      moods,
+      activeRiders: Math.max(moodTotal, new Set(posts.map((p) => p.author)).size),
+      ...live,
+    });
   } catch (err) {
     console.error(`Community GET failed: ${err?.message || err}`);
     return res.status(500).json({ ok: false, error: 'Could not load Chai Point' });
@@ -877,6 +1010,19 @@ app.post('/api/community/:id/react', express.json({ limit: '4kb' }), async (req,
   } catch (err) {
     console.error(`Community react failed: ${err?.message || err}`);
     return res.status(500).json({ ok: false, error: 'Could not save reaction' });
+  }
+});
+
+app.post('/api/community/:id/clear', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!state.db) return res.status(503).json({ ok: false, error: 'Database unavailable' });
+  if (!allow(`clear:${req.ip}`, 20, 60e3)) return res.status(429).json({ ok: false, error: 'Too many taps' });
+  try {
+    const ok = await state.db.clearCommunityAlert(String(req.params.id || ''), nowIso());
+    return res.json({ ok });
+  } catch (err) {
+    console.error(`Community clear failed: ${err?.message || err}`);
+    return res.status(500).json({ ok: false, error: 'Could not clear alert' });
   }
 });
 

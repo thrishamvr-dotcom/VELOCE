@@ -19,7 +19,7 @@ test('health and config still work', async () => {
   assert.equal(h.status, 200);
   assert.equal(h.data.ok, true);
   assert.equal(h.data.db, process.env.TEST_PG ? 'postgres' : 'sqlite');
-  assert.deepEqual((await s.req('GET', '/api/config')).data, { sarvam: false, ask: false });
+  assert.deepEqual((await s.req('GET', '/api/config')).data, { sarvam: false, ask: false, translate: false });
   assert.deepEqual((await s.req('POST', '/api/ask', { body: { q: 'hi', lang: 'en' } })).data, { ok: false, reason: 'no_key' });
   assert.equal((await s.req('POST', '/api/tts', { body: { text: 'hi' } })).status, 503);
 });
