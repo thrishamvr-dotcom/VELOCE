@@ -127,12 +127,23 @@ setTimeout(() => {
   $('hm-theme-btn')?.addEventListener('click', toggleTheme);
 }, 200);
 
+let onlineSayCancel = null;
 function onlineSay(text, lang) {
   return new Promise((done) => {
+    if (onlineSayCancel) onlineSayCancel();
     const a = voiceAudio;
     try { a.pause(); } catch { /* ignore */ }
+    let finished = false;
     const t = setTimeout(() => end(), 9000);
-    function end() { clearTimeout(t); a.onended = null; a.onerror = null; done(); }
+    function end() {
+      if (finished) return;
+      finished = true;
+      clearTimeout(t);
+      a.onended = null; a.onerror = null;
+      if (onlineSayCancel === end) onlineSayCancel = null;
+      done();
+    }
+    onlineSayCancel = () => { try { a.pause(); a.currentTime = 0; } catch { /* ignore */ } end(); };
     a.onended = end;
     a.onerror = () => { voiceInfo.lastError = 'online voice refused'; end(); };
     a.src = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang.slice(0, 2)}&q=${encodeURIComponent(text.slice(0, 190))}`;
@@ -181,12 +192,16 @@ const liveRecs = new Set();
   Tracked.__veloceWrapped = true;
   window[k] = Tracked;
 });
-let talkSeq = 0; // a newer talk() or an interrupt makes older ones stop (no late voice from a closed menu)
-function interruptSpeech() {
-  talkSeq += 1;
+let talkSeq = 0; // a newer talk() or an interrupt makes older ones stop (no overlapping voices)
+function stopActiveAudio() {
+  try { if (onlineSayCancel) onlineSayCancel(); } catch {}
   try { window.speechSynthesis?.cancel(); } catch {}
   try { if (voiceAudio) { voiceAudio.pause(); voiceAudio.currentTime = 0; } } catch {}
   try { stopSpeaking(); } catch {}
+}
+function interruptSpeech() {
+  talkSeq += 1;
+  stopActiveAudio();
   speakingNow = 0;
   speakingEvent();
 }
@@ -199,24 +214,32 @@ async function talk(text, lang) {
   const clean = speakable(text);
   if (!clean) return;
   const mine = ++talkSeq;
+  // Always silence any previously playing voice immediately so two voices never coincide
+  stopActiveAudio();
   speakingNow += 1; speakingEvent(); micOffForSpeech();
   try {
     const cfg = await getVoiceConfig();
     if (mine !== talkSeq) return;
-    // ElevenLabs Flash v2.5 streaming TTS first when configured (ultra-low latency)
-    if (cfg.elevenlabs && navigator.onLine !== false) {
-      try { await speak(clean, { lang }); voiceInfo.engine = 'ElevenLabs'; return; } catch { /* fall back */ }
-      if (mine !== talkSeq) return;
+    // Server TTS first when ElevenLabs or Sarvam is configured
+    if ((cfg.elevenlabs || cfg.sarvam) && navigator.onLine !== false) {
+      if (cfg.elevenlabs) {
+        try { await speak(clean, { lang }); voiceInfo.engine = 'server voice'; return; } catch (e) { if (e?.code === 'aborted' || mine !== talkSeq) return; }
+      }
     }
     // Phone voice next (instant, free); Sarvam voice only when this phone has no voice for the language
+    if (mine !== talkSeq) return;
     if (await deviceSpeak(clean, lang)) { voiceInfo.engine = 'phone voice'; return; }
     if (mine !== talkSeq) return; // something newer is on screen: don't speak this late
     if (cfg.sarvam && !cfg.elevenlabs) {
       if (mine !== talkSeq) return;
-      try { await speak(clean, { lang }); voiceInfo.engine = 'Sarvam'; return; } catch { /* try the online voice */ }
+      try { await speak(clean, { lang }); voiceInfo.engine = 'Sarvam'; return; } catch (e) { if (e?.code === 'aborted' || mine !== talkSeq) return; }
     }
     if (mine === talkSeq && navigator.onLine !== false) { voiceInfo.engine = 'online voice'; await onlineSay(clean, lang); }
-  } catch { /* the words are on screen */ } finally { speakingNow = Math.max(0, speakingNow - 1); speakingEvent(); }
+  } catch { /* the words are on screen */ } finally {
+    speakingNow = Math.max(0, speakingNow - 1);
+    if (mine === talkSeq) speakingNow = 0;
+    speakingEvent();
+  }
 }
 
 function show(id) {
@@ -520,7 +543,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=57').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=58').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -1614,6 +1637,7 @@ async function startHome() {
   }
   await refreshToday();
   refreshWeek();
+  homeEnteredAt = Date.now();
   initLiveStatus();
 
   wireRouteVoice();
@@ -3086,6 +3110,7 @@ const WX_TIPS = {
 };
 
 let wxDismissedKey = null;
+let homeEnteredAt = 0;
 
 function detectWeatherHazard(data) {
   if (!data) return null;
@@ -3118,12 +3143,14 @@ function applyWeatherAlert(data) {
   banner.dataset.key = hz.key;
   banner.hidden = wxDismissedKey === hz.key;
 
-  // Speak hazard once every 45 min per hazard type so it never spams the rider
+  // Speak hazard once every 45 min per hazard type — only when nothing else is speaking (never interrupt greeting)
   try {
     const last = JSON.parse(localStorage.getItem(WX_ALERT_KEY) || 'null');
-    if (!last || last.key !== hz.key || Date.now() - (last.at || 0) > WX_ALERT_TTL_MS) {
-      localStorage.setItem(WX_ALERT_KEY, JSON.stringify({ key: hz.key, at: Date.now() }));
-      if ($('home')?.classList.contains('active')) talk(msg, lang);
+    if (speakingNow === 0 && hm.greeted && Date.now() - homeEnteredAt > 6000) {
+      if (!last || last.key !== hz.key || Date.now() - (last.at || 0) > WX_ALERT_TTL_MS) {
+        localStorage.setItem(WX_ALERT_KEY, JSON.stringify({ key: hz.key, at: Date.now() }));
+        if ($('home')?.classList.contains('active')) talk(msg, lang);
+      }
     }
   } catch { /* private mode */ }
 }

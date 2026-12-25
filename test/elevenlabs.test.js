@@ -104,7 +104,7 @@ test('POST /api/tts streams ElevenLabs Flash v2.5 audio', async () => {
   const buf = Buffer.from(await res.arrayBuffer());
   assert.deepEqual(buf, FAKE_MP3);
   assert.equal(lastElevenReq.key, 'test-eleven-key');
-  assert.match(lastElevenReq.url, /\/v1\/text-to-speech\/.+\/stream\?optimize_streaming_latency=4&output_format=mp3_44100_128/);
+  assert.match(lastElevenReq.url, /\/v1\/text-to-speech\/.+\/stream\?output_format=mp3_44100_128/);
   assert.equal(lastElevenReq.body.model_id, 'eleven_flash_v2_5');
   assert.equal(lastElevenReq.body.language_code, 'en');
 });

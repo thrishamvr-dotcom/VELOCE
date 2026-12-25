@@ -87,7 +87,6 @@ export async function answerAsk(text, ctx) {
   const say = async (m) => { show(m); await talk(m, lang); };
 
   onThinking(true);
-  let fillerActive = false;
   let res;
   let here = null;
   try {
@@ -100,16 +99,12 @@ export async function answerAsk(text, ctx) {
     // Only show/say "One moment…" if the answer isn't back quickly — and never block the real answer on it.
     const quick = await Promise.race([pending, new Promise((r) => setTimeout(() => r(null), 900))]);
     if (!quick) {
-      fillerActive = true;
       show(aT(lang, 5));
-      Promise.resolve(talk(aT(lang, 0), lang)).catch(() => {}).finally(() => { fillerActive = false; });
+      Promise.resolve(talk(aT(lang, 0), lang)).catch(() => {});
     }
     res = await pending;
   } finally { onThinking(false); }
-  if (fillerActive) {
-    // Real answer arrived: cut straight to it instead of waiting for filler speech to finish.
-    try { globalThis.speechSynthesis?.cancel(); } catch { /* ignore */ }
-  }
+  // Real answer's talk() call immediately cancels any active filler across all voice engines.
 
   if (!res.ok) {
     if (['no_server', 'no_key', 'bad_input'].includes(res.reason)) return false;

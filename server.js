@@ -95,7 +95,7 @@ async function callElevenTtsStream(text, lang) {
   const iso = String(lang || '').slice(0, 2).toLowerCase();
   if (ELEVEN_LANGS.has(iso)) body.language_code = iso;
   try {
-    const url = `${ELEVEN_BASE()}/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?optimize_streaming_latency=4&output_format=mp3_44100_128`;
+    const url = `${ELEVEN_BASE()}/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`;
     const res = await fetch(url, {
       method: 'POST',
       headers: {
@@ -153,6 +153,7 @@ app.post('/api/tts', express.json({ limit: '32kb' }), async (req, res) => {
   if (!lang) return res.status(400).json({ error: `lang not supported: ${req.body?.lang}` });
 
   const wantProvider = String(req.body?.provider || '').trim().toLowerCase();
+  let elevenFallback = '';
   // Prefer ElevenLabs Flash v2.5 streaming when configured (unless caller explicitly asks for Sarvam).
   if (hasElevenKey() && wantProvider !== 'sarvam') {
     let cleanup = () => {};
@@ -175,6 +176,7 @@ app.post('/api/tts', express.json({ limit: '32kb' }), async (req, res) => {
       }
       const errText = await up.text().catch(() => '');
       cleanup();
+      elevenFallback = `elevenlabs-${up.status}`;
       console.warn(`ElevenLabs TTS failed ${up.status}: ${errText.slice(0, 160)}`);
       if (!hasSarvamKey()) {
         if (up.status === 402 || up.status === 401) return res.status(402).json({ error: 'voice credits used up' });
@@ -184,6 +186,7 @@ app.post('/api/tts', express.json({ limit: '32kb' }), async (req, res) => {
     } catch (err) {
       cleanup();
       const timedOut = err?.name === 'AbortError';
+      elevenFallback = timedOut ? 'elevenlabs-timeout' : 'elevenlabs-error';
       console.warn(`ElevenLabs TTS ${timedOut ? 'timeout' : 'network error'}: ${err?.message}`);
       if (!hasSarvamKey()) return res.status(timedOut ? 504 : 502).json({ error: timedOut ? 'voice service timed out' : 'voice service unreachable' });
     }
@@ -227,7 +230,9 @@ app.post('/api/tts', express.json({ limit: '32kb' }), async (req, res) => {
 
   // Sarvam returns base64 WAV. Long text can come back in several chunks; join the first one's header with the rest's samples.
   const wav = joinWavs(audios.map((a) => Buffer.from(a, 'base64')));
-  res.set({ 'Content-Type': 'audio/wav', 'Content-Length': String(wav.length), 'Cache-Control': 'no-store', 'X-Voice-Engine': 'sarvam' });
+  const headers = { 'Content-Type': 'audio/wav', 'Content-Length': String(wav.length), 'Cache-Control': 'no-store', 'X-Voice-Engine': 'sarvam' };
+  if (elevenFallback) headers['X-Voice-Fallback'] = elevenFallback;
+  res.set(headers);
   return res.send(wav);
 });
 
