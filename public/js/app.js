@@ -35,15 +35,28 @@ function speakable(text) {
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
-let sarvamOn = null;
-async function hasSarvam() {
-  if (sarvamOn !== null) return sarvamOn;
+let voiceConfig = null;
+async function getVoiceConfig() {
+  if (voiceConfig !== null) return voiceConfig;
   try {
     const r = await fetch('./api/config', { cache: 'no-store' });
-    sarvamOn = r.ok && (r.headers.get('content-type') || '').includes('json') && (await r.json()).sarvam === true;
-  } catch { sarvamOn = false; }
-  return sarvamOn;
+    if (r.ok && (r.headers.get('content-type') || '').includes('json')) {
+      const d = await r.json();
+      voiceConfig = {
+        sarvam: d?.sarvam === true,
+        elevenlabs: d?.elevenlabs === true,
+        elevenAgent: d?.elevenAgent === true,
+        ttsProvider: d?.ttsProvider || (d?.elevenlabs ? 'elevenlabs' : (d?.sarvam ? 'sarvam' : 'browser')),
+      };
+      return voiceConfig;
+    }
+  } catch { /* offline or no backend */ }
+  voiceConfig = { sarvam: false, elevenlabs: false, elevenAgent: false, ttsProvider: 'browser' };
+  return voiceConfig;
 }
+async function hasSarvam() { return (await getVoiceConfig()).sarvam; }
+// Warm config cache on load so the first voice reply never stalls on /api/config.
+setTimeout(() => { getVoiceConfig().catch(() => {}); }, 0);
 let voiceList = [];
 function voicesReady() {
   const synth = window.speechSynthesis;
@@ -138,7 +151,7 @@ async function deviceSpeak(text, lang) {
   const want = lang.toLowerCase();
   const voice = voices.find((v) => norm(v) === want) || voices.find((v) => norm(v).startsWith(want.slice(0, 2)));
   if (!voice) return false;
-  if (synth.speaking || synth.pending) { try { synth.cancel(); } catch { /* ignore */ } await sleep(200); }
+  if (synth.speaking || synth.pending) { try { synth.cancel(); } catch { /* ignore */ } await sleep(80); }
   return new Promise((res) => {
     const u = new SpeechSynthesisUtterance(text);
     u.voice = voice; u.lang = voice.lang; u.rate = 0.95; u.volume = 1;
@@ -147,8 +160,8 @@ async function deviceSpeak(text, lang) {
     u.onstart = () => { started = true; };
     u.onend = () => fin(true);
     u.onerror = (e) => { voiceInfo.lastError = `device voice: ${e?.error || 'error'}`; fin(started || e?.error === 'interrupted' || e?.error === 'canceled'); };
-    // Didn't start within 1.5 s -> treat as dropped
-    const watch = setTimeout(() => { if (!started && !synth.speaking) { try { synth.cancel(); } catch { /* ignore */ } voiceInfo.lastError = 'device voice did not start'; fin(false); } }, 1500);
+    // Didn't start within 800 ms -> treat as dropped and move straight to fallback
+    const watch = setTimeout(() => { if (!started && !synth.speaking) { try { synth.cancel(); } catch { /* ignore */ } voiceInfo.lastError = 'device voice did not start'; fin(false); } }, 800);
     const cap = setTimeout(() => fin(true), Math.max(4000, text.length * 120) + 3000);
     try { synth.speak(u); synth.resume?.(); } catch { fin(false); }
   });
@@ -188,10 +201,17 @@ async function talk(text, lang) {
   const mine = ++talkSeq;
   speakingNow += 1; speakingEvent(); micOffForSpeech();
   try {
-    // Phone voice first (free); Sarvam voice only when this phone has no voice for the language (saves credits)
+    const cfg = await getVoiceConfig();
+    if (mine !== talkSeq) return;
+    // ElevenLabs Flash v2.5 streaming TTS first when configured (ultra-low latency)
+    if (cfg.elevenlabs && navigator.onLine !== false) {
+      try { await speak(clean, { lang }); voiceInfo.engine = 'ElevenLabs'; return; } catch { /* fall back */ }
+      if (mine !== talkSeq) return;
+    }
+    // Phone voice next (instant, free); Sarvam voice only when this phone has no voice for the language
     if (await deviceSpeak(clean, lang)) { voiceInfo.engine = 'phone voice'; return; }
     if (mine !== talkSeq) return; // something newer is on screen: don't speak this late
-    if (await hasSarvam()) {
+    if (cfg.sarvam && !cfg.elevenlabs) {
       if (mine !== talkSeq) return;
       try { await speak(clean, { lang }); voiceInfo.engine = 'Sarvam'; return; } catch { /* try the online voice */ }
     }

@@ -18,9 +18,9 @@
 // lang: 'hi' | 'en' | 'hi-IN' | 'en-IN' (any 'xx-IN' passes through). Default 'hi-IN'.
 
 const LISTEN_MAX_MS = 10000;      // hard stop for one utterance
-const NO_SPEECH_MS = 5000;        // give up if nothing is said
-const END_SILENCE_MS = 1200;      // stop recording after this much silence once speech started
-const CONFIG_TIMEOUT_MS = 3000;
+const NO_SPEECH_MS = 4500;        // give up if nothing is said
+const END_SILENCE_MS = 750;       // stop recording quickly once the rider finishes speaking
+const CONFIG_TIMEOUT_MS = 2500;
 const STT_TIMEOUT_MS = 15000;
 const TTS_TIMEOUT_MS = 10000;
 
@@ -76,14 +76,22 @@ function getConfig() {
         res = await fetchWithTimeout('./api/config', { cache: 'no-store' }, CONFIG_TIMEOUT_MS);
       } catch {
         configPromise = null; // network error: check again next time we're online
-        return { sarvam: false };
+        return { sarvam: false, elevenlabs: false, elevenAgent: false, ttsProvider: 'browser' };
       }
       try {
-        if (!res.ok) return { sarvam: false };
+        if (!res.ok) return { sarvam: false, elevenlabs: false, elevenAgent: false, ttsProvider: 'browser' };
         const data = await res.json(); // GitHub Pages returns an HTML 404, so this throws
-        return { sarvam: data?.sarvam === true };
+        const sarvam = data?.sarvam === true;
+        const elevenlabs = data?.elevenlabs === true;
+        const elevenAgent = data?.elevenAgent === true;
+        return {
+          sarvam,
+          elevenlabs,
+          elevenAgent,
+          ttsProvider: data?.ttsProvider || (elevenlabs ? 'elevenlabs' : (sarvam ? 'sarvam' : 'browser')),
+        };
       } catch {
-        return { sarvam: false };
+        return { sarvam: false, elevenlabs: false, elevenAgent: false, ttsProvider: 'browser' };
       }
     })();
   }
@@ -93,6 +101,12 @@ function getConfig() {
 async function sarvamAvailable() {
   if (isOffline()) return false;
   return (await getConfig()).sarvam;
+}
+
+async function serverTtsAvailable() {
+  if (isOffline()) return false;
+  const c = await getConfig();
+  return c.elevenlabs || c.sarvam;
 }
 
 // ---------- one active voice session at a time ----------
@@ -310,7 +324,7 @@ export async function speak(text, { lang } = {}) {
   stopListening();
   stopSpeaking();
 
-  if (!ttsBroken && globalThis.Audio && (await sarvamAvailable())) {
+  if (!ttsBroken && globalThis.Audio && (await serverTtsAvailable())) {
     try {
       await sarvamSpeak(say, language);
       return;
@@ -335,6 +349,7 @@ async function sarvamSpeak(text, language) {
 
   const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
+  audio.preload = 'auto';
   return new Promise((resolve, reject) => {
     let done = false;
     const session = {};

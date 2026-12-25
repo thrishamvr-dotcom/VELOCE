@@ -42,7 +42,14 @@ after(async () => {
 const ask = (body, ip) => s.req('POST', '/api/ask', { body, ip });
 
 test('config says ask:true when the key is set', async () => {
-  assert.deepEqual((await s.req('GET', '/api/config')).data, { sarvam: true, ask: true, translate: true });
+  assert.deepEqual((await s.req('GET', '/api/config')).data, {
+    sarvam: true,
+    ask: true,
+    translate: true,
+    elevenlabs: false,
+    elevenAgent: false,
+    ttsProvider: 'sarvam',
+  });
 });
 
 test('place question: validated place fields', async () => {

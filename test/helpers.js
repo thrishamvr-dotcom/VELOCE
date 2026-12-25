@@ -10,6 +10,8 @@ export async function startServer() {
   process.env.DATA_DIR = dir;
   process.env.SMS_API_KEY = '';
   process.env.SARVAM_API_KEY = '';
+  process.env.ELEVENLABS_API_KEY = '';
+  process.env.ELEVENLABS_AGENT_ID = '';
   process.env.ADMIN_TOKEN = 'test-admin-token';
   process.env.TRUST_PROXY = '1';
   const { start } = await import('../server.js');

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openDb } from './db.js';
 
@@ -20,14 +21,33 @@ const TTS_SPEAKER = (process.env.SARVAM_TTS_SPEAKER || '').trim(); // empty = th
 const TTS_TIMEOUT_MS = 15000;
 const TTS_MAX_CHARS = 2500; // Sarvam's limit per request
 
+// ElevenLabs (primary low-latency streaming TTS + optional Conversational AI Agent)
+const elevenKey = () => (process.env.ELEVENLABS_API_KEY || '').trim();
+const hasElevenKey = () => Boolean(elevenKey());
+const ELEVEN_BASE = () => (process.env.ELEVENLABS_API_BASE || 'https://api.elevenlabs.io').replace(/\/+$/, '');
+const ELEVEN_VOICE_ID = () => (process.env.ELEVENLABS_VOICE_ID || '21m00Tcm4TlvDq8ikWAM').trim();
+const ELEVEN_TTS_MODEL = () => (process.env.ELEVENLABS_TTS_MODEL || 'eleven_flash_v2_5').trim();
+const ELEVEN_AGENT_ID = () => (process.env.ELEVENLABS_AGENT_ID || '').trim();
+const hasElevenAgent = () => hasElevenKey() && Boolean(ELEVEN_AGENT_ID());
+const ELEVEN_TIMEOUT_MS = 10000;
+// Languages accepted cleanly by ElevenLabs Flash v2.5 ISO 639-1 language_code (others auto-detect from script).
+const ELEVEN_LANGS = new Set(['en', 'hi', 'ta']);
+
 // Languages Sarvam TTS supports.
 const TTS_LANGS = new Set(['bn-IN', 'en-IN', 'gu-IN', 'hi-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN', 'te-IN']);
 
 app.disable('x-powered-by');
 
-// Tells the client which voice engine to use. Never exposes the key itself.
+// Tells the client which voice engine to use. Never exposes any key itself.
 app.get('/api/config', (_req, res) => {
-  res.json({ sarvam: hasSarvamKey(), ask: hasSarvamKey(), translate: hasSarvamKey() });
+  res.json({
+    sarvam: hasSarvamKey(),
+    ask: hasSarvamKey(),
+    translate: hasSarvamKey(),
+    elevenlabs: hasElevenKey(),
+    elevenAgent: hasElevenAgent(),
+    ttsProvider: hasElevenKey() ? 'elevenlabs' : (hasSarvamKey() ? 'sarvam' : 'browser'),
+  });
 });
 
 app.get('/api/health', (_req, res) => {
@@ -67,14 +87,109 @@ async function callSarvamTts(body) {
 const sarvamMessage = (data) =>
   (typeof data?.error === 'string' ? data.error : data?.error?.message) || data?.message || data?.detail || '';
 
+async function callElevenTtsStream(text, lang) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ELEVEN_TIMEOUT_MS);
+  const voiceId = ELEVEN_VOICE_ID();
+  const body = { text, model_id: ELEVEN_TTS_MODEL() };
+  const iso = String(lang || '').slice(0, 2).toLowerCase();
+  if (ELEVEN_LANGS.has(iso)) body.language_code = iso;
+  try {
+    const url = `${ELEVEN_BASE()}/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?optimize_streaming_latency=4&output_format=mp3_44100_128`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'audio/mpeg',
+        'xi-api-key': elevenKey(),
+      },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    return { res, cleanup: () => clearTimeout(timer) };
+  } catch (err) {
+    clearTimeout(timer);
+    throw err;
+  }
+}
+
+app.get('/api/elevenlabs/session', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!hasElevenAgent()) return res.json({ ok: false, configured: false, reason: 'not_configured' });
+  if (!allow(`el-sess:${req.ip}`, 20, 60e3)) return res.status(429).json({ ok: false, configured: true, reason: 'busy' });
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const url = `${ELEVEN_BASE()}/v1/convai/conversation/get-signed-url?agent_id=${encodeURIComponent(ELEVEN_AGENT_ID())}`;
+    const r = await fetch(url, {
+      method: 'GET',
+      headers: { 'xi-api-key': elevenKey() },
+      signal: ctrl.signal,
+    });
+    let data = null;
+    try { data = await r.json(); } catch { /* non-JSON */ }
+    if (!r.ok || typeof data?.signed_url !== 'string' || !data.signed_url) {
+      console.warn(`ElevenLabs session failed ${r.status}`);
+      return res.status(r.status === 429 ? 429 : 502).json({ ok: false, configured: true, reason: 'error' });
+    }
+    return res.json({ ok: true, configured: true, signedUrl: data.signed_url });
+  } catch (err) {
+    const timedOut = err?.name === 'AbortError';
+    console.warn(`ElevenLabs session ${timedOut ? 'timeout' : 'network error'}: ${err?.message}`);
+    return res.status(timedOut ? 504 : 502).json({ ok: false, configured: true, reason: timedOut ? 'timeout' : 'error' });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
 app.post('/api/tts', express.json({ limit: '32kb' }), async (req, res) => {
-  if (!hasSarvamKey()) return res.status(503).json({ error: 'key not set' });
+  if (!hasElevenKey() && !hasSarvamKey()) return res.status(503).json({ error: 'key not set' });
 
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   if (!text) return res.status(400).json({ error: 'text is required' });
   if (text.length > TTS_MAX_CHARS) return res.status(400).json({ error: `text is longer than ${TTS_MAX_CHARS} characters` });
   const lang = normLang(req.body?.lang || 'hi-IN');
   if (!lang) return res.status(400).json({ error: `lang not supported: ${req.body?.lang}` });
+
+  const wantProvider = String(req.body?.provider || '').trim().toLowerCase();
+  // Prefer ElevenLabs Flash v2.5 streaming when configured (unless caller explicitly asks for Sarvam).
+  if (hasElevenKey() && wantProvider !== 'sarvam') {
+    let cleanup = () => {};
+    try {
+      const out = await callElevenTtsStream(text, lang);
+      cleanup = out.cleanup;
+      const up = out.res;
+      if (up.ok && up.body) {
+        res.set({
+          'Content-Type': up.headers.get('content-type') || 'audio/mpeg',
+          'Cache-Control': 'no-store',
+          'X-Voice-Engine': 'elevenlabs',
+        });
+        const stream = Readable.fromWeb(up.body);
+        stream.on('end', cleanup);
+        stream.on('error', () => { cleanup(); if (!res.headersSent) res.status(502).end(); else res.end(); });
+        res.on('close', () => { cleanup(); stream.destroy(); });
+        stream.pipe(res);
+        return;
+      }
+      const errText = await up.text().catch(() => '');
+      cleanup();
+      console.warn(`ElevenLabs TTS failed ${up.status}: ${errText.slice(0, 160)}`);
+      if (!hasSarvamKey()) {
+        if (up.status === 402 || up.status === 401) return res.status(402).json({ error: 'voice credits used up' });
+        if (up.status === 429) return res.status(429).json({ error: 'too many voice requests, try again shortly' });
+        return res.status(502).json({ error: 'voice service failed' });
+      }
+    } catch (err) {
+      cleanup();
+      const timedOut = err?.name === 'AbortError';
+      console.warn(`ElevenLabs TTS ${timedOut ? 'timeout' : 'network error'}: ${err?.message}`);
+      if (!hasSarvamKey()) return res.status(timedOut ? 504 : 502).json({ error: timedOut ? 'voice service timed out' : 'voice service unreachable' });
+    }
+  }
+
+  if (!hasSarvamKey()) return res.status(503).json({ error: 'key not set' });
 
   const body = { text, language_code: lang };
   if (TTS_MODEL) body.model = TTS_MODEL;
@@ -112,7 +227,7 @@ app.post('/api/tts', express.json({ limit: '32kb' }), async (req, res) => {
 
   // Sarvam returns base64 WAV. Long text can come back in several chunks; join the first one's header with the rest's samples.
   const wav = joinWavs(audios.map((a) => Buffer.from(a, 'base64')));
-  res.set({ 'Content-Type': 'audio/wav', 'Content-Length': String(wav.length), 'Cache-Control': 'no-store' });
+  res.set({ 'Content-Type': 'audio/wav', 'Content-Length': String(wav.length), 'Cache-Control': 'no-store', 'X-Voice-Engine': 'sarvam' });
   return res.send(wav);
 });
 

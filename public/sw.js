@@ -8,7 +8,7 @@
 //   /api/*, /r/* (receipts), /admin     -> never cached, always live
 // Bump VERSION whenever app files change so phones drop the old cache.
 
-const VERSION = 'v52';
+const VERSION = 'v53';
 const CACHE = `veloce-${VERSION}`;
 const FONT_CACHE = 'veloce-fonts';
 
@@ -28,6 +28,7 @@ const APP_SHELL = [
   './js/storage.js',
   './js/sync.js',
   './js/voice.js',
+  './js/elevenlabs.js',
   './js/ask.js',
   './js/headset.js',
   './js/profit.js',
