@@ -141,9 +141,6 @@ These are proposals based on the gaps listed below. Reorder them as the team dec
 
 ## Known bugs
 
-- **docker-compose.yml** passes only `SARVAM_API_KEY`, `SMS_API_KEY`, `DATABASE_URL`, `ADMIN_TOKEN`,
-  `DATA_DIR` and `PORT`. `OTP_SECRET`, `ASK_DAILY_LIMIT`, `SARVAM_CHAT_MODEL` and the other optional
-  variables are ignored in Docker.
 - **Free Render instance** sleeps after 15 minutes idle, so the first request takes ~30 s. The app keeps
   working offline and syncs afterwards.
 - **Web platform limits:** ride mode needs Veloce open with the screen on (Wake Lock), because browsers
