@@ -520,7 +520,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=56').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=57').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -1627,6 +1627,7 @@ async function refreshToday() {
   hm.today = t;
   $('hd-money').textContent = inr(t.earnings);
   $('hd-trips').textContent = pastT(pf.lang, 19, { n: t.trips });
+  updateGoalGauge(t);
   const net = $('hm-net');
   net.textContent = Math.round(Math.abs(t.net)).toLocaleString('en-IN');
   net.classList.toggle('neg', t.net < 0);
@@ -2924,6 +2925,209 @@ function weatherWords(w, lang) {
   if (c === 1 || c === 2) return w.day ? pack.day[1] : pack.night[1];              // partly cloudy
   return w.day ? pack.day[0] : pack.night[0];                                     // clear
 }
+// =================== Speedometer daily target & live pace gauge ===================
+const GOAL_ARC_LEN = 433.54;
+const GOAL_DEFAULT = 800;
+
+function getDailyGoal() {
+  const g = Number(hm.s?.dailyGoal);
+  return Number.isFinite(g) && g >= 100 && g <= 50000 ? Math.round(g) : GOAL_DEFAULT;
+}
+
+function calcPacePerHr(entries = []) {
+  const earns = entries.filter((e) => e && e.type === 'earning' && e.ts).sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+  if (earns.length < 2) return 0;
+  const spanHrs = (Date.now() - Date.parse(earns[0].ts)) / 3600e3;
+  if (spanHrs < 0.25) return 0; // wait 15 min so pace isn't wildly inflated
+  const total = earns.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  return Math.round(total / spanHrs);
+}
+
+function updateGoalGauge(today = hm.today || { earnings: 0, entries: [] }) {
+  const goal = getDailyGoal();
+  const earned = Math.max(0, Number(today.earnings) || 0);
+  const ratio = Math.min(1, earned / goal);
+  const pct = Math.round((earned / goal) * 100);
+  const arc = $('hd-arc');
+  if (arc) {
+    arc.style.strokeDasharray = String(GOAL_ARC_LEN);
+    arc.style.strokeDashoffset = String(GOAL_ARC_LEN * (1 - ratio));
+    arc.setAttribute('stroke', earned >= goal ? '#4CC38A' : '#F2B84B');
+  }
+  const btn = $('hd-goal');
+  if (btn) {
+    const pace = calcPacePerHr(today.entries);
+    btn.classList.toggle('hit', earned >= goal);
+    if (earned >= goal) {
+      btn.textContent = `✅ ${inr(goal)} hit!${pace ? ` · ₹${pace}/hr` : ''}`;
+    } else {
+      btn.textContent = `🎯 ${inr(goal)} · ${pct}%${pace ? ` · ₹${pace}/hr` : ''}`;
+    }
+  }
+}
+
+function openGoalEditor() {
+  const cur = getDailyGoal();
+  panel((p) => {
+    p.append(el('h3', 'hm-ph', 'Daily earning target'));
+    const inp = el('input', 'hm-dest-input');
+    inp.type = 'number'; inp.inputMode = 'numeric'; inp.min = '100'; inp.max = '50000'; inp.value = String(cur);
+    inp.placeholder = 'e.g. 800';
+    p.append(inp);
+    const presets = el('div', 'goal-presets');
+    [500, 800, 1000, 1500, 2000].forEach((amt) => {
+      const b = el('button', amt === cur ? 'on' : '', inr(amt));
+      b.type = 'button';
+      b.addEventListener('click', () => { inp.value = String(amt); presets.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); });
+      presets.append(b);
+    });
+    p.append(presets);
+    const saveBtn = el('button', 'btn-main', 'Save target');
+    saveBtn.type = 'button';
+    saveBtn.style.marginTop = '10px';
+    saveBtn.addEventListener('click', async () => {
+      const val = Math.round(Number(inp.value));
+      if (!Number.isFinite(val) || val < 100 || val > 50000) { toast('Enter a goal from ₹100 to ₹50,000'); return; }
+      hm.s.dailyGoal = val;
+      try { await saveSettings({ dailyGoal: val }); } catch { /* ignore */ }
+      updateGoalGauge();
+      closePanel();
+      toast(`Daily target set to ${inr(val)} ✓`);
+    });
+    const cancel = el('button', 'btn-ghost', 'Cancel');
+    cancel.type = 'button';
+    cancel.addEventListener('click', closePanel);
+    p.append(saveBtn, cancel);
+  });
+}
+
+// =================== Rain & weather riding safety alerts (Open-Meteo) ===================
+const WX_ALERT_KEY = 'veloce.lastWxAlert';
+const WX_ALERT_TTL_MS = 45 * 60e3;
+const WX_TIPS = {
+  storm: {
+    ico: '⛈️',
+    'en-IN': 'Thunderstorm alert — take shelter and avoid riding under trees.',
+    'hi-IN': 'तूफ़ान की चेतावनी — सुरक्षित जगह रुकें, पेड़ों के नीचे न खड़े हों।',
+    'mr-IN': 'वादळाची चेतावणी — सुरक्षित ठिकाणी थांबा, झाडाखाली उभे राहू नका.',
+    'bn-IN': 'ঝড়বৃষ্টির সতর্কতা — নিরাপদ আশ্রয়ে দাঁড়ান, গাছের নিচে নয়।',
+    'ta-IN': 'இடி மின்னல் எச்சரிக்கை — பாதுகாப்பான இடத்தில் நில்லுங்கள்.',
+    'te-IN': 'ఉరుములతో కూడిన వర్షం — సురక్షిత స్థలంలో ఆగండి.',
+    'kn-IN': 'ಗುಡುಗು ಸಹಿತ ಮಳೆ — ಸುರಕ್ಷಿತ ಸ್ಥಳದಲ್ಲಿ ನಿಲ್ಲಿ.',
+    'ml-IN': 'ഇടിമിന്നൽ മുന്നറിയിപ്പ് — സുരക്ഷിത സ്ഥലത്ത് നിൽക്കൂ.',
+    'gu-IN': 'વાવાઝોડાની ચેતવણી — સુરક્ષિત જગ્યાએ ઊભા રહો.',
+    'pa-IN': 'ਤੂਫ਼ਾਨ ਦੀ ਚੇਤਾਵਨੀ — ਸੁਰੱਖਿਅਤ ਥਾਂ ਰੁਕੋ।',
+  },
+  heavy_rain: {
+    ico: '🌧️',
+    'en-IN': 'Heavy rain — slow down, roads are slippery.',
+    'hi-IN': 'तेज़ बारिश — धीरे चलाएँ, सड़क फिसलन भरी है।',
+    'mr-IN': 'मुसळधार पाऊस — हळू चालवा, रस्ता निसरडा आहे.',
+    'bn-IN': 'ভারী বৃষ্টি — ধীরে চালান, রাস্তা পিচ্ছিল।',
+    'ta-IN': 'கனமழை — மெதுவாக ஓட்டுங்கள், சாலை வழுக்கும்.',
+    'te-IN': 'భారీ వర్షం — నెమ్మదిగా నడపండి, రోడ్డు జారుతుంది.',
+    'kn-IN': 'ಭಾರಿ ಮಳೆ — ನಿಧಾನವಾಗಿ ಚಲಿಸಿ, ರಸ್ತೆ ಜಾರುತ್ತಿದೆ.',
+    'ml-IN': 'കനത്ത മഴ — പതുക്കെ ഓടിക്കൂ, റോഡ് വഴുക്കും.',
+    'gu-IN': 'ભારે વરસાદ — ધીમે ચલાવો, રસ્તો લપસણો છે.',
+    'pa-IN': 'ਤੇਜ਼ ਮੀਂਹ — ਹੌਲੀ ਚਲਾਓ, ਸੜਕ ਤਿਲਕਣ ਵਾਲੀ ਹੈ।',
+  },
+  rain: {
+    ico: '🌦️',
+    'en-IN': 'Rain detected — keep raincoat handy and brake early.',
+    'hi-IN': 'बारिश हो रही है — रेनकोट रखें और धीरे ब्रेक लगाएँ।',
+    'mr-IN': 'पाऊस सुरू आहे — रेनकोट ठेवा आणि हळू ब्रेक लावा.',
+    'bn-IN': 'বৃষ্টি হচ্ছে — রেইনকোট রাখুন ও সাবধানে ব্রেক করুন।',
+    'ta-IN': 'மழை பெய்கிறது — ரெயின்கோட் வைத்துக்கொண்டு மெதுவாக பிரேக் போடுங்கள்.',
+    'te-IN': 'వర్షం పడుతోంది — రెయిన్‌కోట్ ఉంచుకోండి, నెమ్మదిగా బ్రేక్ వేయండి.',
+    'kn-IN': 'ಮಳೆಯಾಗುತ್ತಿದೆ — ರೈನ್‌ಕೋಟ್ ಇಡಿ, ನಿಧಾನವಾಗಿ ಬ್ರೇಕ್ ಹಾಕಿ.',
+    'ml-IN': 'മഴ പെയ്യുന്നുണ്ട് — റെയിൻകോട്ട് കരുതൂ, പതുക്കെ ബ്രേക്ക് ഇടൂ.',
+    'gu-IN': 'વરસાદ છે — રેઇનકોટ રાખો અને ધીમે બ્રેક મારો.',
+    'pa-IN': 'ਮੀਂਹ ਪੈ ਰਿਹਾ ਹੈ — ਰੇਨਕੋਟ ਰੱਖੋ ਅਤੇ ਹੌਲੀ ਬ੍ਰੇਕ ਲਾਓ।',
+  },
+  rain_soon: {
+    ico: '☔',
+    'en-IN': 'Rain likely in the next hour — stay prepared.',
+    'hi-IN': 'अगले 1 घंटे में बारिश की संभावना है — तैयार रहें।',
+    'mr-IN': 'पुढच्या तासात पावसाची शक्यता आहे — तयार रहा.',
+    'bn-IN': 'আগামী ১ ঘণ্টায় বৃষ্টির সম্ভাবনা — প্রস্তুত থাকুন।',
+    'ta-IN': 'அடுத்த ஒரு மணி நேரத்தில் மழை வர வாய்ப்பு — தயாராக இருங்கள்.',
+    'te-IN': 'వచ్చే గంటలో వర్షం రావచ్చు — సిద్ధంగా ఉండండి.',
+    'kn-IN': 'ಮುಂದಿನ 1 ಗಂಟೆಯಲ್ಲಿ ಮಳೆ ಸಾಧ್ಯತೆ — ಸಿದ್ಧರಾಗಿ.',
+    'ml-IN': 'അടുത്ത മണിക്കൂറിൽ മഴയ്ക്ക് സാധ്യത — തയ്യാറായിരിക്കൂ.',
+    'gu-IN': 'આગલા કલાકમાં વરસાદની શક્યતા છે — તૈયાર રહો.',
+    'pa-IN': 'ਅਗਲੇ ਘੰਟੇ ਮੀਂਹ ਦੀ ਸੰਭਾਵਨਾ ਹੈ — ਤਿਆਰ ਰਹੋ।',
+  },
+  fog: {
+    ico: '🌫️',
+    'en-IN': 'Fog / low visibility — turn on headlight and keep distance.',
+    'hi-IN': 'कोहरा है — हेडलाइट जलाएँ और दूरी बनाए रखें।',
+    'mr-IN': 'धुके आहे — हेडलाईट लावा आणि अंतर ठेवा.',
+    'bn-IN': 'কুয়াশা আছে — হেডলাইট জ্বালান ও দূরত্ব রাখুন।',
+    'ta-IN': 'பனிமூட்டம் — முகப்பு விளக்கை எரியவிட்டு தூரம் பராமரிக்கவும்.',
+    'te-IN': 'పొగమంచు — హెడ్‌లైట్ వేయండి, దూరం పాటించండి.',
+    'kn-IN': 'ಮಂಜು ಇದೆ — ಹೆಡ್‌ಲೈಟ್ ಹಾಕಿ, ಅಂತರ ಕಾಯ್ದುಕೊಳ್ಳಿ.',
+    'ml-IN': 'മൂടൽമഞ്ഞ് — ഹെഡ്‌ലൈറ്റ് ഇടൂ, അകലം പാലിക്കൂ.',
+    'gu-IN': 'ધુમ્મસ છે — હેડલાઇટ ચાલુ રાખો અને અંતર રાખો.',
+    'pa-IN': 'ਧੁੰਦ ਹੈ — ਹੈੱਡਲਾਈਟ ਜਗਾਓ ਤੇ ਦੂਰੀ ਰੱਖੋ।',
+  },
+  wind: {
+    ico: '💨',
+    'en-IN': 'Strong winds — grip handlebar firmly on open roads.',
+    'hi-IN': 'तेज़ हवाएँ — खुले रास्तों पर हैंडल मज़बूती से पकड़ें।',
+    'mr-IN': 'जोरदार वारा — मोकळ्या रस्त्यावर हँडल घट्ट पकडा.',
+    'bn-IN': 'দমকা হাওয়া — খোলা রাস্তায় হ্যান্ডেল শক্ত করে ধরুন।',
+    'ta-IN': 'பலத்த காற்று — திறந்த சாலைகளில் கைப்பிடியை உறுதியாகப் பிடிக்கவும்.',
+    'te-IN': 'బలమైన గాలులు — హ్యాండిల్‌ను గట్టిగా పట్టుకోండి.',
+    'kn-IN': 'ಬಲವಾದ ಗಾಳಿ — ಹ್ಯಾಂಡಲ್ ಗಟ್ಟಿಯಾಗಿ ಹಿಡಿಯಿರಿ.',
+    'ml-IN': 'ശക്തമായ കാറ്റ് — ഹാൻഡിൽ ഉറപ്പിച്ച് പിടിക്കൂ.',
+    'gu-IN': 'જોરદાર પવન — હેન્ડલ મજબૂતીથી પકડો.',
+    'pa-IN': 'ਤੇਜ਼ ਹਵਾ — ਹੈਂਡਲ ਮਜ਼ਬੂਤੀ ਨਾਲ ਫੜੋ।',
+  },
+};
+
+let wxDismissedKey = null;
+
+function detectWeatherHazard(data) {
+  if (!data) return null;
+  const c = Number(data.code) || 0;
+  const precip = Number(data.precip) || 0;
+  const wind = Number(data.wind) || 0;
+  const rainChance = Number(data.rainChance) || 0;
+  if (c >= 95) return { key: 'storm', storm: true };
+  if ([55, 63, 65, 66, 67, 81, 82].includes(c) || precip >= 1.5) return { key: 'heavy_rain', storm: false };
+  if ([51, 53, 61, 80].includes(c) || precip > 0) return { key: 'rain', storm: false };
+  if (rainChance >= 60) return { key: 'rain_soon', storm: false };
+  if (c === 45 || c === 48) return { key: 'fog', storm: false };
+  if (wind >= 35) return { key: 'wind', storm: false };
+  return null;
+}
+
+function applyWeatherAlert(data) {
+  const banner = $('hm-wx-alert');
+  const chip = $('hm-live');
+  if (!banner) return;
+  const hz = detectWeatherHazard(data);
+  if (chip) chip.classList.toggle('warn', Boolean(hz));
+  if (!hz) { banner.hidden = true; wxDismissedKey = null; return; }
+  const pack = WX_TIPS[hz.key];
+  const lang = pf.lang || hm.s?.lang || 'en-IN';
+  const msg = pack[lang] || pack['en-IN'];
+  if ($('hm-wx-ico')) $('hm-wx-ico').textContent = pack.ico;
+  if ($('hm-wx-txt')) $('hm-wx-txt').textContent = msg;
+  banner.classList.toggle('storm', hz.storm);
+  banner.dataset.key = hz.key;
+  banner.hidden = wxDismissedKey === hz.key;
+
+  // Speak hazard once every 45 min per hazard type so it never spams the rider
+  try {
+    const last = JSON.parse(localStorage.getItem(WX_ALERT_KEY) || 'null');
+    if (!last || last.key !== hz.key || Date.now() - (last.at || 0) > WX_ALERT_TTL_MS) {
+      localStorage.setItem(WX_ALERT_KEY, JSON.stringify({ key: hz.key, at: Date.now() }));
+      if ($('home')?.classList.contains('active')) talk(msg, lang);
+    }
+  } catch { /* private mode */ }
+}
+
 // =================== Live location, temperature & clock chip (GPS + Open-Meteo + Photon, no API key) ===================
 const LIVE_CACHE_KEY = 'veloce.liveStatus';
 const LIVE_TTL_MS = 10 * 60e3;
@@ -2963,6 +3167,7 @@ function paintLiveChip(data, isLive = true) {
   if (data?.temp != null) {
     tempEl.textContent = `${weatherIcon(data.code, data.day)}${Math.round(data.temp)}°C`;
   }
+  applyWeatherAlert(data);
 }
 
 async function fetchJsonFast(url, ms = 6000) {
@@ -3003,11 +3208,13 @@ async function refreshLiveStatus({ force = false } = {}) {
     const lat = here.lat.toFixed(4);
     const lon = here.lon.toFixed(4);
     const [wRes, pRes] = await Promise.allSettled([
-      fetchJsonFast(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,is_day&timezone=auto`, 6000),
+      fetchJsonFast(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,is_day,precipitation,wind_speed_10m&hourly=precipitation_probability&forecast_hours=2&timezone=auto`, 6000),
       fetchJsonFast(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&lang=en`, 6000),
     ]);
 
     const w = wRes.status === 'fulfilled' ? wRes.value?.current : null;
+    const probs = wRes.status === 'fulfilled' ? (wRes.value?.hourly?.precipitation_probability || []) : [];
+    const rainChance = probs.length ? Math.max(...probs.map((n) => Number(n) || 0)) : (cached?.rainChance ?? 0);
     const props = pRes.status === 'fulfilled' ? pRes.value?.features?.[0]?.properties : null;
     const loc = props?.city || props?.town || props?.suburb || props?.district || props?.county || props?.name || `${here.lat.toFixed(2)}, ${here.lon.toFixed(2)}`;
     const next = {
@@ -3015,6 +3222,9 @@ async function refreshLiveStatus({ force = false } = {}) {
       temp: w?.temperature_2m != null ? Math.round(w.temperature_2m) : (cached?.temp ?? null),
       code: w?.weather_code ?? cached?.code ?? 0,
       day: w?.is_day != null ? w.is_day !== 0 : (cached?.day ?? true),
+      precip: w?.precipitation != null ? Number(w.precipitation) : (cached?.precip ?? 0),
+      wind: w?.wind_speed_10m != null ? Number(w.wind_speed_10m) : (cached?.wind ?? 0),
+      rainChance,
       at: Date.now(),
     };
     paintLiveChip(next, true);
@@ -3029,6 +3239,23 @@ function initLiveStatus() {
   if (chip && !chip.dataset.wired) {
     chip.dataset.wired = '1';
     chip.addEventListener('click', () => refreshLiveStatus({ force: true }));
+  }
+  const goalBtn = $('hd-goal');
+  if (goalBtn && !goalBtn.dataset.wired) {
+    goalBtn.dataset.wired = '1';
+    goalBtn.addEventListener('click', openGoalEditor);
+  }
+  const wxBanner = $('hm-wx-alert');
+  if (wxBanner && !wxBanner.dataset.wired) {
+    wxBanner.dataset.wired = '1';
+    wxBanner.addEventListener('click', (e) => {
+      if (e.target.closest('#hm-wx-x')) {
+        wxDismissedKey = wxBanner.dataset.key || null;
+        wxBanner.hidden = true;
+        return;
+      }
+      openNearbyMenu();
+    });
   }
   refreshLiveStatus();
   if (!liveClockTimer) liveClockTimer = setInterval(updateLiveClock, 15e3);
