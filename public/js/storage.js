@@ -133,6 +133,7 @@ export async function addEntry(entry) {
     platform: entry.platform || null,
     category: entry.category || (type === 'earning' ? 'order' : 'other'),
     text: typeof entry.text === 'string' ? entry.text : '',
+    ...(typeof entry.place === 'string' && entry.place.trim() ? { place: entry.place.trim().slice(0, 80) } : {}), // where it went: stays on this phone
     ts: when.toISOString(),
     day: localDay(when),
     deleted: false,
@@ -268,7 +269,7 @@ export async function applyServerChanges(entries) {
           if (!local.synced) store.put({ ...local, synced: true });
           return;
         }
-        store.put({ ...incoming, id: local.id });
+        store.put({ ...incoming, id: local.id, ...(local.place ? { place: local.place } : {}) });
         n += 1;
       };
     }

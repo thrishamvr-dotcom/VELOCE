@@ -4,6 +4,7 @@ import { getSettings, saveSettings, addEntry, getToday, getRange } from './stora
 import { setToken, getToken, syncNow, pushProfile, sendSos as serverSos, makeReceipt, logout } from './sync.js';
 import { parseEntry, parseIntent } from './parser.js';
 import { nearbyIntent, answerNearby, nT, KINDS, kindName, getPosition, geocode } from './nearby.js';
+import { pastT, renderPast, PAST_WORDS } from './past.js';
 import { openRideMode, rideTitle, SOS_WORDS as SOS_ANY_LANG } from './ridemode.js';
 import { answerAsk, QUESTION, PLACE_CUE } from './ask.js';
 import { renderDeliveries, announceNext, stopHeard } from './deliveries.js';
@@ -200,6 +201,10 @@ async function talk(text, lang) {
 
 function show(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
+  const nav = id === 'home' || id === 'past'; // the toolbar belongs to these two
+  $('toolbar').hidden = !nav;
+  $('app').classList.toggle('has-nav', nav);
+  document.querySelectorAll('#toolbar [data-opt]').forEach((b) => b.classList.toggle('on', b.dataset.opt === id));
 }
 
 function toast(msg, ms = 2600) {
@@ -1601,6 +1606,8 @@ async function refreshToday() {
   let t = { earnings: 0, expenses: 0, net: 0, trips: 0, entries: [] };
   try { t = await getToday(); } catch { /* storage unavailable */ }
   hm.today = t;
+  $('hd-money').textContent = inr(t.earnings);
+  $('hd-trips').textContent = pastT(pf.lang, 19, { n: t.trips });
   const net = $('hm-net');
   net.textContent = Math.round(Math.abs(t.net)).toLocaleString('en-IN');
   net.classList.toggle('neg', t.net < 0);
@@ -2329,9 +2336,9 @@ function renderHero() {
   $('hm-hello').textContent = name ? `${hello}, ${name}` : hello;
   $('hm-welcome').textContent = welcome;
   $('hm-state').textContent = '';
-  // Keep the "Earned or spent?" question and the heard words visible under the orb
-  const hero = $('hm-hero');
-  if (!hero.dataset.moved) { hero.dataset.moved = '1'; hero.append($('hm-heard'), $('hm-ask')); }
+  // Keep the "Earned or spent?" question and the heard words visible above the toolbar
+  const dock = $('hm-dock');
+  if (!dock.dataset.moved) { dock.dataset.moved = '1'; dock.append($('hm-heard'), $('hm-ask')); }
   // Say it once each time the rider arrives on the main window from login / setup
   renderMenu();
   if (!hm.greeted) {
@@ -2345,6 +2352,7 @@ function renderHero() {
 // Tap the orb = the same voice logging as before (earnings, "aaj kitna", "help" for SOS)
 // Tap the orb: stops Veloce if it is speaking, then listens
 $('hm-orb').addEventListener('click', () => {
+  if (!$('home').classList.contains('active')) show('home'); // answers appear on home
   if (speakingNow > 0) interruptSpeech();
   homeVoiceActive = true; // background mic resumes after this listen ends (starting it now would fight the orb mic)
   orbListen('menu');
@@ -2384,11 +2392,13 @@ const OPT_WORDS = {
   settings: /setting|settings|profile|dark mode|light mode|theme|सेट|सेटिंग|सेटिंग्स|प्रोफाइल|സെറ്റി|സെറ്റിംഗ്|അമൈപ്പുകൾ|సెట్టి/i,
 };
 
+// Number of pending deliveries, on the Deliveries button
+function showLeft() { const n = getDeliveries().length; $('hd-left').hidden = !n; $('hd-left').textContent = n; }
 function renderMenu() {
   document.querySelectorAll('#hm-opts [data-w]').forEach((el) => { el.textContent = wT(+el.dataset.w); });
-  const nb = document.querySelector('#hm-opts [data-n]'); if (nb) nb.textContent = nT(pf.lang, 0);
-  const cpb = document.querySelector('#hm-opts [data-cp]'); if (cpb) cpb.textContent = chaiPointLabel(pf.lang);
-  const sb = document.querySelector('#hm-opts [data-s]'); if (sb) sb.textContent = sT('title').split(' ')[0] || 'Settings';
+  document.querySelectorAll('#hm-opts [data-p], #toolbar [data-p]').forEach((el) => { el.textContent = pastT(pf.lang, +el.dataset.p); });
+  document.querySelector('#hm-opts [data-cp]').textContent = chaiPointLabel(pf.lang);
+  showLeft();
   $('hm-q').textContent = wT(0);
   if (hm.s.ride?.to) showRide(hm.s.ride.to, false); // a ride still in progress (e.g. back from Maps)
 }
@@ -2396,7 +2406,8 @@ function renderMenu() {
 const mapsUrl = (place) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}&travelmode=driving`;
 function panel(build) {
   const p = $('hm-panel');
-  p.innerHTML = ''; p.hidden = false;
+  p.innerHTML = ''; p.hidden = false; p.scrollTop = 0;
+  $('hm-route-card').hidden = true; // one thing at a time above the toolbar
   build(p);
   const x = document.createElement('button'); x.type = 'button'; x.className = 'hm-px'; x.textContent = wT(15);
   x.addEventListener('click', closePanel);
@@ -2473,6 +2484,7 @@ async function routeHeard(heard, { quiet = false } = {}) {
       if (/light|लाइट|ലൈറ്റ്/i.test(heard)) { setTheme('light'); talk('Light mode', pf.lang); return; }
       return openSettingsMenu();
     }
+    if ((PAST_WORDS.test(heard) && (OPT_WORDS.del.test(heard) || OPT_WORDS.ride.test(heard))) || /history|इतिहास/i.test(heard)) return openPast();
     if (OPT_WORDS.del.test(heard)) return openDeliveries();
     if (OPT_WORDS.ride.test(heard)) return askDestination();
     if (OPT_WORDS.earn.test(heard) || intent === 'summary') return openEarnings();
@@ -2517,9 +2529,12 @@ async function askSarvam(text) {
 }
 const aTthinking = () => ({ 'hi-IN': 'सोच रहे हैं…', 'mr-IN': 'विचार करत आहे…', 'bn-IN': 'ভাবছি…', 'ta-IN': 'யோசிக்கிறேன்…', 'te-IN': 'ఆలోచిస్తున్నాను…', 'kn-IN': 'ಯೋಚಿಸುತ್ತಿದ್ದೇನೆ…', 'ml-IN': 'ആലോചിക്കുന്നു…', 'gu-IN': 'વિચારી રહ્યા છીએ…', 'pa-IN': 'ਸੋਚ ਰਹੇ ਹਾਂ…' }[pf.lang] || 'Thinking…');
 
-document.querySelectorAll('#hm-opts .hm-opt').forEach((b) => b.addEventListener('click', () => {
+document.querySelectorAll('#hm-opts [data-opt], #toolbar [data-opt]').forEach((b) => b.addEventListener('click', () => {
   const o = b.dataset.opt;
   if (speakingNow > 0) interruptSpeech(); // a new menu stops the last menu's voice
+  if (o === 'past') { openPast(); return; }
+  if (!$('home').classList.contains('active')) backHome(); // toolbar used on the past deliveries page
+  if (o === 'home') { closePanel(); $('hm-route-card').hidden = true; $('hm-ask').hidden = true; $('hm-heard').textContent = ''; }
   if (o === 'ride') askDestination();
   if (o === 'earn') openEarnings();
   if (o === 'del') openDeliveries();
@@ -2527,6 +2542,28 @@ document.querySelectorAll('#hm-opts .hm-opt').forEach((b) => b.addEventListener(
   if (o === 'chai') openChaiPoint({ lang: pf.lang, name: hm.s?.name || 'Rider', rideTo: hm.s?.ride?.to || '', talk, show, toast, stopSpeech: interruptSpeech, onClose: () => startHome() });
   if (o === 'settings') openSettingsMenu();
 }));
+
+// The strip with the heard words clears itself, so it does not sit on the rider picture
+let heardTimer;
+new MutationObserver(() => {
+  clearTimeout(heardTimer);
+  if ($('hm-heard').textContent) heardTimer = setTimeout(() => { $('hm-heard').textContent = ''; }, 8000);
+}).observe($('hm-heard'), { childList: true, characterData: true, subtree: true });
+$('hm-sostop').addEventListener('click', () => startSosCountdown());
+
+// ---------- Past deliveries (date, place, money earned) ----------
+function backHome() { show('home'); setTimeout(runHomeVoice, 300); }
+$('pd-back').addEventListener('click', backHome);
+async function openPast() {
+  closePanel(); $('hm-route-card').hidden = true;
+  $('pd-title').textContent = pastT(pf.lang, 7);
+  show('past');
+  if (homeRec) { try { homeRec.abort(); } catch { /* ignore */ } homeRec = null; } // home listening pauses here, backHome() resumes it
+  $('hm-orb').classList.remove('listening'); $('hm-state').textContent = '';
+  $('pd-body').scrollTop = 0;
+  const { n, money } = await renderPast($('pd-body'), { lang: pf.lang });
+  talk(n ? pastT(pf.lang, 18, { n, a: sayAmt(money) }) : pastT(pf.lang, 14), pf.lang);
+}
 
 const SETTINGS_I18N = {
   'en-IN': { title: 'Settings', theme: 'Appearance', light: '☀️ Light', dark: '🌙 Dark', profile: 'Rider Profile', name: 'Name', age: 'Age', lang: 'Language', phone: 'Phone', veh: 'Vehicle & Insurance', vehNo: 'Vehicle No', insCo: 'Insurance', policy: 'Policy No', expiry: 'Expiry', contacts: 'Emergency Contacts', c1: 'Contact 1', c2: 'Contact 2', edit: 'Edit', close: 'Close', notSet: 'Not set' },
@@ -2651,7 +2688,11 @@ async function askDestination() {
   closePanel();
   const card = $('hm-route-card');
   if (card) {
-    if (card.parentElement !== $('hm-hero')) $('hm-hero').insertBefore(card, $('hm-panel'));
+    if (card.parentElement !== $('hm-dock')) {
+      $('hm-dock').insertBefore(card, $('hm-panel'));
+      const x = btn('hm-px', wT(15), () => { card.hidden = true; }); x.id = 'hm-route-x'; card.append(x);
+    }
+    $('hm-route-x').textContent = wT(15);
     card.hidden = false;
   }
   const sub = $('hm-route-sub');
@@ -2681,7 +2722,7 @@ function showRide(place, speakIt) {
 
 // After a ride or delivery: "How much did you earn?" -> saved as a trip
 async function finishJob(kind, deliveryId) {
-  hm.job = { kind, deliveryId };
+  hm.job = { kind, deliveryId, place: kind === 'ride' ? hm.s.ride?.to : getDeliveries().find((d) => d.id === deliveryId)?.place };
   if (kind === 'ride') { hm.s.ride = null; $('hm-route-card').hidden = true; try { await saveSettings({ ride: null }); } catch { /* ignore */ } }
   panel((p) => {
     p.append(el('h3', 'hm-ph', wT(8)));
@@ -2702,7 +2743,7 @@ async function amountHeard(text) {
   if (job.kind === 'delivery' && job.deliveryId) await removeDelivery(job.deliveryId);
   hm.job = null;
   closePanel();
-  await saveEntry({ type: 'earning', amount: +num[0], platform: null, category: job.kind === 'delivery' ? 'order' : 'ride' }, $('hm-heard').textContent);
+  await saveEntry({ type: 'earning', amount: +num[0], platform: null, category: job.kind === 'delivery' ? 'order' : 'ride', place: job.place }, $('hm-heard').textContent);
   // Screenshot route: straight on to the next stop (or "all done")
   if (routeStop) { openDeliveries(false); await announceNext(delCtx()); }
 }
@@ -2748,7 +2789,7 @@ async function askOrder() {
 
 // ---------- 3. Pending deliveries (added by the rider; Swiggy/Zomato don't share orders) ----------
 const getDeliveries = () => (Array.isArray(hm.s.deliveries) ? hm.s.deliveries : []);
-async function setDeliveries(list) { hm.s.deliveries = list; try { await saveSettings({ deliveries: list }); } catch { /* ignore */ } }
+async function setDeliveries(list) { hm.s.deliveries = list; showLeft(); try { await saveSettings({ deliveries: list }); } catch { /* ignore */ } }
 async function removeDelivery(id) { await setDeliveries(getDeliveries().filter((d) => d.id !== id)); }
 function openDeliveries(speakIt = true) {
   // Screenshots of orders -> read, sorted by distance, run by voice (see deliveries.js)

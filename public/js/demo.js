@@ -5,6 +5,7 @@ import { addEntry, clearAll, getRange, getSettings, saveSettings } from './stora
 import { haversine } from './nearby.js';
 
 const APPS = ['Swiggy', 'Zomato', 'Rapido', 'Zepto'];
+const PLACES = ['Lake View Road', 'Temple Junction', 'Station Road', 'Market Road', 'Hill Garden', 'College Gate', 'River Side Flats'];
 export const DEMO_PLACE = { lat: 12.9716, lon: 77.5946 }; // central Bengaluru, used when GPS is off
 
 // 150 days of trips and petrol. Same numbers every time, so a demo video always matches the app.
@@ -20,7 +21,7 @@ export function demoEntries(now = new Date()) {
     for (let i = 0; i < 9; i += 1) {
       const hour = [0, 9, 11, 12, 13, 17, 19, 20, 21][i];
       const peak = hour >= 19 || hour === 13;
-      add({ type: 'earning', amount: Math.round((peak ? 75 : 45) + rnd() * 45), platform: APPS[Math.floor(rnd() * APPS.length)], category: 'order' }, at(hour, 15));
+      add({ type: 'earning', amount: Math.round((peak ? 75 : 45) + rnd() * 45), platform: APPS[Math.floor(rnd() * APPS.length)], category: 'order', place: PLACES[(d * 4 + i * 3) % PLACES.length] }, at(hour, 15));
     }
   }
   return out;

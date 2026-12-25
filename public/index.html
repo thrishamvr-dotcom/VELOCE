@@ -15,8 +15,8 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Noto+Sans:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;600;700&family=Noto+Sans+Bengali:wght@700&family=Noto+Sans+Tamil:wght@700&family=Noto+Sans+Telugu:wght@700&family=Noto+Sans+Kannada:wght@700&family=Noto+Sans+Malayalam:wght@700&family=Noto+Sans+Gujarati:wght@700&family=Noto+Sans+Gurmukhi:wght@700&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="./css/veloce.css?v=51">
-  <link rel="stylesheet" href="./css/veloce2.css?v=51">
+  <link rel="stylesheet" href="./css/veloce.css?v=52">
+  <link rel="stylesheet" href="./css/veloce2.css?v=52">
 </head>
 
 <body>
@@ -340,46 +340,42 @@
       </header>
       <!-- Main window: voice orb + greeting (the earnings / SOS / receipt / vehicle sections below are hidden for now) -->
       <div class="hm-hero" id="hm-hero">
-        <button type="button" class="hm-orb" id="hm-orb" aria-label="Tap and speak">
-          <span class="hm-orb-ring" aria-hidden="true"></span>
-          <img src="./img/voice-orb.webp" alt="" width="300" height="300">
-        </button>
+        <div class="hm-bar">
+          <img src="./img/v2-mark.svg" alt="Veloce" class="hm-logo">
+          <button type="button" class="hm-sostop" id="hm-sostop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 22 20.500H2zM12 10v5M12 17.600v.2" /></svg>SOS</button>
+        </div>
         <h1 class="hm-hello" id="hm-hello"></h1>
-        <p class="hm-welcome" id="hm-welcome"></p>
+        <p class="hm-welcome" id="hm-welcome" hidden></p>
+        <p class="hm-state" id="hm-state" aria-live="polite"></p>
         <p class="hm-q" id="hm-q"></p>
-        <div class="hm-opts" id="hm-opts">
-          <button type="button" class="hm-opt" data-opt="ride"><span class="hm-oico ride" aria-hidden="true"><svg
+        <!-- Speedometer: the options sit on a half-circle of road, today's earnings in the middle -->
+        <div class="hd" id="hm-opts">
+          <svg class="hd-road" viewBox="0 0 380 262" aria-hidden="true"><path d="M52 190A138 138 0 0 1 328 190" stroke="#140D0A" stroke-width="34"/><path d="M52 190A138 138 0 0 1 328 190" stroke="#4A322A" stroke-width="28"/><path d="M52 190A138 138 0 0 1 328 190" stroke="#F8EBE1" stroke-width="3.5" stroke-dasharray="13 11"/><g stroke="#F8EBE1" stroke-width="1.6" opacity=".7"><path d="M78.0 190.0L88.0 190.0" stroke-width="3"/><path d="M78.3 181.2L84.3 181.7"/><path d="M79.4 172.5L85.3 173.4"/><path d="M81.1 163.9L86.9 165.3"/><path d="M83.5 155.4L89.2 157.2"/><path d="M86.5 147.1L95.8 151.0" stroke-width="3"/><path d="M90.2 139.2L95.6 141.9"/><path d="M94.5 131.5L99.6 134.6"/><path d="M99.4 124.2L104.2 127.7"/><path d="M104.8 117.3L109.4 121.2"/><path d="M110.8 110.8L117.9 117.9" stroke-width="3"/><path d="M117.3 104.8L121.2 109.4"/><path d="M124.2 99.4L127.7 104.2"/><path d="M131.5 94.5L134.6 99.6"/><path d="M139.2 90.2L141.9 95.6"/><path d="M147.1 86.5L151.0 95.8" stroke-width="3"/><path d="M155.4 83.5L157.2 89.2"/><path d="M163.9 81.1L165.3 86.9"/><path d="M172.5 79.4L173.4 85.3"/><path d="M181.2 78.3L181.7 84.3"/><path d="M190.0 78.0L190.0 88.0" stroke-width="3"/><path d="M198.8 78.3L198.3 84.3"/><path d="M207.5 79.4L206.6 85.3"/><path d="M216.1 81.1L214.7 86.9"/><path d="M224.6 83.5L222.8 89.2"/><path d="M232.9 86.5L229.0 95.8" stroke-width="3"/><path d="M240.8 90.2L238.1 95.6"/><path d="M248.5 94.5L245.4 99.6"/><path d="M255.8 99.4L252.3 104.2"/><path d="M262.7 104.8L258.8 109.4"/><path d="M269.2 110.8L262.1 117.9" stroke-width="3"/><path d="M275.2 117.3L270.6 121.2"/><path d="M280.6 124.2L275.8 127.7"/><path d="M285.5 131.5L280.4 134.6"/><path d="M289.8 139.2L284.4 141.9"/><path d="M293.5 147.1L284.2 151.0" stroke-width="3"/><path d="M296.5 155.4L290.8 157.2"/><path d="M298.9 163.9L293.1 165.3"/><path d="M300.6 172.5L294.7 173.4"/><path d="M301.7 181.2L295.7 181.7"/><path d="M302.0 190.0L292.0 190.0" stroke-width="3"/></g></svg>
+          <button type="button" class="hd-mid" data-opt="earn"><b id="hd-money">₹0</b><small id="hd-trips"></small></button>
+            <button type="button" class="hd-b low" data-opt="ride" style="left:13.68%;top:72.52%"><i><svg
                 viewBox="0 0 24 24">
                 <circle cx="5.5" cy="17" r="3" />
                 <circle cx="18.5" cy="17" r="3" />
                 <path d="M8.5 17h6l2.5-6h-4l-2 6M15 6h2.5l1 5" />
-              </svg></span><span data-w="1"></span></button>
-          <button type="button" class="hm-opt" data-opt="earn"><span class="hm-oico earn" aria-hidden="true"><svg
+              </svg></i><span data-w="1"></span></button>
+            <button type="button" class="hd-b high" data-opt="earn" style="left:31.84%;top:26.91%"><i><svg
                 viewBox="0 0 24 24">
                 <path d="M7 5h10M7 9h10M15 20 7 9h2.5a4 4 0 0 0 0-8" />
-              </svg></span><span data-w="2"></span></button>
-          <button type="button" class="hm-opt" data-opt="del"><span class="hm-oico del" aria-hidden="true"><svg
+              </svg></i><span data-p="5"></span></button>
+            <button type="button" class="hd-b high" data-opt="del" style="left:68.16%;top:26.91%"><i><svg
                 viewBox="0 0 24 24">
                 <path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5 12 12l9-4.5M12 12v9" />
-              </svg></span><span data-w="3"></span></button>
-          <button type="button" class="hm-opt" data-opt="near"><span class="hm-oico near" aria-hidden="true"><svg
-                viewBox="0 0 24 24">
-                <circle cx="12" cy="9.5" r="2.5" />
-                <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
-              </svg></span><span data-n="0"></span></button>
-          <button type="button" class="hm-opt" data-opt="chai"><span class="hm-oico chai" aria-hidden="true"><svg
+              </svg></i><em id="hd-left" hidden></em><span data-p="6"></span></button>
+            <button type="button" class="hd-b low" data-opt="chai" style="left:86.32%;top:72.52%"><i><svg
                 viewBox="0 0 24 24">
                 <path d="M5 9h11v6a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V9zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 5c0-1 .8-1.5.8-2.5M12 5c0-1 .8-1.5.8-2.5" />
-              </svg></span><span data-cp="0">Chai Point</span></button>
-          <button type="button" class="hm-opt hm-opt-settings" data-opt="settings"><span class="hm-oico settings" aria-hidden="true"><svg
-                viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="3" />
-                <path
-                  d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-              </svg></span><span data-s="0">Settings</span></button>
+              </svg></i><span data-cp="0"></span></button>
         </div>
-        <div class="hm-panel" id="hm-panel" hidden></div>
-        <p class="hm-state" id="hm-state" aria-live="polite"></p>
+        <img class="hm-rider" src="./img/v2-home-rider.webp" alt="" width="860" height="766">
+        <!-- Answers and forms open here, just above the toolbar -->
+        <div class="hm-dock" id="hm-dock">
+          <div class="hm-panel" id="hm-panel" hidden></div>
+        </div>
       </div>
       <div class="hm-body">
 
@@ -501,6 +497,30 @@
     </section>
 
     <!-- ============ INCOME STATISTICS ============ -->
+    <!-- ================= Past deliveries: date + money earned ================= -->
+    <section id="past" class="screen" aria-labelledby="pd-title">
+      <header class="hm-top">
+        <button type="button" class="btn-back-arrow" id="pd-back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 12H5M12 19l-7-7 7-7"/>
+            </svg></button>
+        <h1 class="hm-hi" id="pd-title"></h1>
+      </header>
+      <div class="pd-body" id="pd-body"></div>
+    </section>
+
+    <!-- Toolbar (home and past deliveries). The big middle button is the voice button. -->
+    <nav class="nv" id="toolbar" hidden>
+      <button type="button" class="nv-b" data-opt="home"><svg viewBox="0 0 24 24"><path d="M3 11.500 12 4l9 7.500M5.500 9.500V20h13V9.500M10 20v-5.500h4V20" /></svg><span data-p="0"></span></button>
+      <button type="button" class="nv-b" data-opt="near"><svg
+                viewBox="0 0 24 24">
+                <circle cx="12" cy="9.5" r="2.5" />
+                <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
+              </svg><span data-p="1"></span></button>
+      <button type="button" class="hm-orb" id="hm-orb" aria-label="Tap and speak"><span class="hm-orb-ring" aria-hidden="true"></span><i><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5" /></svg></i><span data-p="2"></span></button>
+      <button type="button" class="nv-b" data-opt="past"><svg viewBox="0 0 24 24"><path d="M3.500 12a8.500 8.500 0 1 0 2.700-6.200L3.500 8.300M3.500 3.500v4.800h4.800M12 7.500V12l3.200 2" /></svg><span data-p="3"></span></button>
+      <button type="button" class="nv-b" data-opt="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200" /><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100" /></svg><span data-p="4"></span></button>
+    </nav>
+
     <section id="income" class="screen" aria-labelledby="inc-title">
       <header class="hm-top">
         <div style="display:flex;align-items:center;gap:12px;">
@@ -651,7 +671,7 @@
 
 
 </main>
-<script type="module" src="./js/app.js?v=51"></script>
+<script type="module" src="./js/app.js?v=52"></script>
 </body>
 
 </html>
