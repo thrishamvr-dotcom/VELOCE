@@ -476,7 +476,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=47').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=48').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -2502,7 +2502,7 @@ document.querySelectorAll('#hm-opts .hm-opt').forEach((b) => b.addEventListener(
   if (o === 'earn') openEarnings();
   if (o === 'del') openDeliveries();
   if (o === 'near') openNearbyMenu();
-  if (o === 'chai') openChaiPoint({ lang: pf.lang, name: hm.s?.name || 'Rider', talk, show, toast, stopSpeech: interruptSpeech, onClose: () => startHome() });
+  if (o === 'chai') openChaiPoint({ lang: pf.lang, name: hm.s?.name || 'Rider', rideTo: hm.s?.ride?.to || '', talk, show, toast, stopSpeech: interruptSpeech, onClose: () => startHome() });
   if (o === 'settings') openSettingsMenu();
 }));
 

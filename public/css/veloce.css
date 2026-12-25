@@ -1980,3 +1980,64 @@ body.dark-mode .cp-react.on { background: rgba(245, 158, 11, 0.22); border-color
 body.dark-mode .cp-composer { background: rgba(18, 22, 30, 0.96); border-top-color: #263041; }
 body.dark-mode .cp-input { background: #1B2330; border-color: #334155; color: #F8FAFC; }
 body.dark-mode .cp-anon-btn { background: #1B2330; border-color: #334155; color: #E2E8F0; }
+
+/* Chai Point v48: mood hint, color dots, 4-color mix bar, auto-translate row, alert clear chip */
+.cp-mood-hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 240, 214, 0.78);
+}
+.cp-mood-chip { position: relative; }
+.cp-mc-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.5);
+}
+.cp-mix-bar {
+  display: flex;
+  height: 7px;
+  margin-top: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  gap: 2px;
+}
+.cp-mix-seg {
+  display: block;
+  height: 100%;
+  transition: flex-grow 0.45s ease;
+}
+.cp-tr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -3px 0 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #475569;
+}
+.cp-tr-lbl { color: #2563EB; }
+.cp-tr-btn {
+  border: 0;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1D4ED8;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.cp-clear {
+  margin-left: auto;
+  background: rgba(22, 163, 74, 0.12);
+  border-color: rgba(22, 163, 74, 0.35);
+  color: #15803D;
+}
+body.dark-mode .cp-tr-lbl { color: #93C5FD; }
+body.dark-mode .cp-tr-btn { background: rgba(59, 130, 246, 0.2); color: #BFDBFE; }
+body.dark-mode .cp-clear { background: rgba(34, 197, 94, 0.16); border-color: rgba(74, 222, 128, 0.35); color: #86EFAC; }

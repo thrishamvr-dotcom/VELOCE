@@ -435,6 +435,10 @@ export async function openDb({ url = process.env.DATABASE_URL, dataDir = process
         react: { safe: num(r.react_safe), same: num(r.react_same), help: num(r.react_help) },
       };
     },
+    async clearCommunityAlert(id, nowIso) {
+      const res = await run(`UPDATE community_posts SET expires_at = ? WHERE id = ? AND kind = 'alert'`, [nowIso, id]);
+      return res.changes > 0;
+    },
     async pruneCommunity(nowIso) {
       await run('DELETE FROM community_posts WHERE expires_at <= ?', [nowIso]);
     },
