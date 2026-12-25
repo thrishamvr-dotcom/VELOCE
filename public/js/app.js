@@ -497,7 +497,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=50').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=51').then((reg) => {
     reg.update();
   }).catch(() => { });
 }

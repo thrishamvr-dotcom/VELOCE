@@ -244,3 +244,18 @@ body.dark-mode .hm-card, body.dark-mode .hm-panel, body.dark-mode .hm-opt, body.
 .cp-tr-row { font-size: 12.5px; color: #5E4339; margin: 0 0 9px; } .cp-tr-lbl, body.dark-mode .cp-tr-lbl { color: #7A2F1D; }
 .cp-tr-btn, body.dark-mode .cp-tr-btn { background: transparent; border: 1.4px solid var(--ink0); color: var(--ink0); font-size: 12.5px; min-height: 32px; border-radius: 10px 6px 12px 6px / 6px 11px 6px 12px; }
 .cp-clear, body.dark-mode .cp-clear { background: #D3E0BF; border-color: var(--ink0); color: #263815; }
+
+/* Opening screen: picture and logo share one scale (--art), set by width AND height, so they never overlap on short or wide windows */
+#opening { --art: min(100vw, 480px, calc((100dvh - 76px) * .502)); }
+#opening .photo { inset: auto 0 76px 0; margin: 0 auto; width: var(--art); aspect-ratio: 1080/2280; }
+#opening .mark-wrap { width: calc(var(--art) * .573); }
+#opening .word { font-size: calc(var(--art) * .131); margin-top: calc(var(--art) * .005); }
+#opening:not(.stage2) .brand-pos { top: calc(50dvh - 76px - var(--art) * 1.097); left: calc(var(--art) * .039); }
+@media (min-aspect-ratio: 48/100) { #opening .photo { -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); } }
+/* Short windows (laptops, small phones): keep "Try demo" on screen */
+@media (max-height: 800px) {
+  #opening .slide .ico, #opening .dots { display: none; }
+  #opening #try-demo { margin-top: 10px; } #opening .demo-note { margin: 8px 0 0; }
+  #opening .panel { overflow-y: auto; }
+}
+@media (max-height: 700px) { #opening .carousel { display: none; } }
