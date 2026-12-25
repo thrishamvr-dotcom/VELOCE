@@ -1,4 +1,14 @@
-# Veloce
+# Veloce 2
+
+> First built in Nov 2026 by Vice City Compilers as [Veloce](https://github.com/thrishamvr-dotcom/veloce).
+> This repo continues that project; new work is listed below.
+
+## New in Veloce 2
+
+- 24 Dec 2026: new black and brown pencil-sketch look on every screen (`public/css/veloce2.css`), sketched delivery-rider opening screen, voice button and street backdrop (own artwork, rendered from code).
+- Docker now passes every optional setting through.
+- Leaving `ASK_DAILY_LIMIT` blank now uses the default of 300 (it used to turn ask-anything off).
+- Settings no longer shows "+91" twice.
 
 Voice-first PWA for Indian gig delivery and bike-taxi riders. It works offline: the phone's IndexedDB is
 the source of truth, and the server keeps a synced copy so a rider's data survives a lost or new phone.

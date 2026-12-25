@@ -637,7 +637,7 @@ const ASK_MODEL = (process.env.SARVAM_CHAT_MODEL || '').trim() || 'sarvam-105b';
 const ASK_TIMEOUT_MS = 8000;
 const ASK_MAX_Q = 300;
 const askDailyLimit = () => {
-  const n = Number(process.env.ASK_DAILY_LIMIT);
+  const n = Number((process.env.ASK_DAILY_LIMIT || '').trim() || 300); // blank = default, 0 = off
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 300;
 };
 const ASK_LANGS = { en: 'English', hi: 'Hindi', mr: 'Marathi', bn: 'Bengali', ta: 'Tamil', te: 'Telugu', kn: 'Kannada', ml: 'Malayalam', gu: 'Gujarati', pa: 'Punjabi' };

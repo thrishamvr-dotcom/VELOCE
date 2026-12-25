@@ -2547,7 +2547,7 @@ async function openSettingsMenu() {
     const r1 = el('div', 'st-row'); r1.innerHTML = `<span>${sT('name')}:</span> <b>${s.name || sT('notSet')}</b>`;
     const r2 = el('div', 'st-row'); r2.innerHTML = `<span>${sT('age')}:</span> <b>${s.age ? s.age + ' ' + (UI[pf.lang]?.[8] || 'years') : sT('notSet')}</b>`;
     const r3 = el('div', 'st-row'); r3.innerHTML = `<span>${sT('lang')}:</span> <b>${LANGS[s.lang || pf.lang] || s.lang || 'English'}</b>`;
-    const r4 = el('div', 'st-row'); r4.innerHTML = `<span>${sT('phone')}:</span> <b>${s.phone ? '+91 ' + s.phone : sT('notSet')}</b>`;
+    const r4 = el('div', 'st-row'); r4.innerHTML = `<span>${sT('phone')}:</span> <b>${s.phone ? '+91 ' + String(s.phone).replace(/^\+91\s*/, '') : sT('notSet')}</b>`;
     const editPf = el('button', 'st-edit-btn', `✏️ ${sT('edit')} ${sT('profile')}`);
     editPf.onclick = () => { closePanel(); startProfile({ ...s, fromHome: true }); };
     pfCard.append(r1, r2, r3, r4, editPf);
