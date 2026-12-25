@@ -1616,6 +1616,7 @@ async function startHome() {
   }
   await refreshToday();
   refreshWeek();
+  initLiveStatus();
 
   wireRouteVoice();
   startDashboardVoice();
@@ -2925,12 +2926,129 @@ function weatherWords(w, lang) {
   if (c === 1 || c === 2) return w.day ? pack.day[1] : pack.night[1];              // partly cloudy
   return w.day ? pack.day[0] : pack.night[0];                                     // clear
 }
+// =================== Live location, temperature & clock chip (GPS + Open-Meteo + Photon, no API key) ===================
+const LIVE_CACHE_KEY = 'veloce.liveStatus';
+const LIVE_TTL_MS = 10 * 60e3;
+let liveTimer = null;
+let liveClockTimer = null;
+let liveInFlight = false;
+
+function weatherIcon(code, day = true) {
+  if ([51, 53, 55, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return '🌧️';
+  if (code >= 95) return '⛈️';
+  if (code === 45 || code === 48) return '🌫️';
+  if (code === 3) return '☁️';
+  if (code === 1 || code === 2) return day ? '⛅' : '☁️';
+  return day ? '☀️' : '🌙';
+}
+
+function updateLiveClock() {
+  const elTime = $('hm-live-time');
+  if (!elTime) return;
+  try {
+    elTime.textContent = new Intl.DateTimeFormat('en-IN', {
+      hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata',
+    }).format(new Date());
+  } catch {
+    const d = new Date();
+    elTime.textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+}
+
+function paintLiveChip(data, isLive = true) {
+  const chip = $('hm-live');
+  const locEl = $('hm-live-loc');
+  const tempEl = $('hm-live-temp');
+  if (!chip || !locEl || !tempEl) return;
+  chip.classList.toggle('off', !isLive);
+  if (data?.loc) locEl.textContent = data.loc;
+  if (data?.temp != null) {
+    tempEl.textContent = `${weatherIcon(data.code, data.day)}${Math.round(data.temp)}°C`;
+  }
+}
+
+async function fetchJsonFast(url, ms = 6000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function refreshLiveStatus({ force = false } = {}) {
+  updateLiveClock();
+  const chip = $('hm-live');
+  if (!chip || liveInFlight) return;
+
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem(LIVE_CACHE_KEY) || 'null'); } catch { cached = null; }
+  if (cached) paintLiveChip(cached, navigator.onLine !== false);
+  if (!force && cached && Date.now() - (cached.at || 0) < LIVE_TTL_MS) return;
+  if (navigator.onLine === false) { chip.classList.add('off'); return; }
+
+  liveInFlight = true;
+  try {
+    let here = null;
+    try { here = await getPosition(); } catch { here = null; }
+    if (!here) {
+      if (!cached && $('hm-live-loc')) $('hm-live-loc').textContent = 'No GPS';
+      chip.classList.add('off');
+      return;
+    }
+
+    const lat = here.lat.toFixed(4);
+    const lon = here.lon.toFixed(4);
+    const [wRes, pRes] = await Promise.allSettled([
+      fetchJsonFast(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,is_day&timezone=auto`, 6000),
+      fetchJsonFast(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&lang=en`, 6000),
+    ]);
+
+    const w = wRes.status === 'fulfilled' ? wRes.value?.current : null;
+    const props = pRes.status === 'fulfilled' ? pRes.value?.features?.[0]?.properties : null;
+    const loc = props?.city || props?.town || props?.suburb || props?.district || props?.county || props?.name || `${here.lat.toFixed(2)}, ${here.lon.toFixed(2)}`;
+    const next = {
+      loc,
+      temp: w?.temperature_2m != null ? Math.round(w.temperature_2m) : (cached?.temp ?? null),
+      code: w?.weather_code ?? cached?.code ?? 0,
+      day: w?.is_day != null ? w.is_day !== 0 : (cached?.day ?? true),
+      at: Date.now(),
+    };
+    paintLiveChip(next, true);
+    try { localStorage.setItem(LIVE_CACHE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+  } finally {
+    liveInFlight = false;
+  }
+}
+
+function initLiveStatus() {
+  const chip = $('hm-live');
+  if (chip && !chip.dataset.wired) {
+    chip.dataset.wired = '1';
+    chip.addEventListener('click', () => refreshLiveStatus({ force: true }));
+  }
+  refreshLiveStatus();
+  if (!liveClockTimer) liveClockTimer = setInterval(updateLiveClock, 15e3);
+  if (!liveTimer) liveTimer = setInterval(() => refreshLiveStatus(), LIVE_TTL_MS);
+}
+
 async function showRouteWeather(place) {
   try {
     const res = $('hm-route-res');
     if (res) res.hidden = false;
     const name = $('hm-route-name');
     if (name) name.textContent = place;
+    const w = await realWeather(place);
+    if (w) {
+      const words = weatherWords(w, pf.lang || 'en-IN');
+      const sub = $('hm-route-sub');
+      if (sub) sub.textContent = `${weatherIcon(w.code, w.day)} ${w.temp}°C · ${words.desc}`;
+    }
   } catch {}
 }
 
