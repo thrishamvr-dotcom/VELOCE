@@ -87,6 +87,24 @@ function schema(pg) {
       output_tokens BIGINT NOT NULL DEFAULT 0,
       failures INTEGER NOT NULL DEFAULT 0
     )`,
+    // Chai Point: voice-first rider community (route alerts, tips, feelings, shift moods).
+    `CREATE TABLE IF NOT EXISTS community_posts (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL CHECK (kind IN ('alert', 'tip', 'feeling', 'mood')),
+      mood TEXT,
+      author TEXT NOT NULL DEFAULT 'Rider',
+      area TEXT NOT NULL DEFAULT '',
+      text TEXT NOT NULL DEFAULT '',
+      lang TEXT NOT NULL DEFAULT 'en-IN',
+      lat ${F},
+      lng ${F},
+      created_at ${T} NOT NULL,
+      expires_at ${T} NOT NULL,
+      react_safe INTEGER NOT NULL DEFAULT 0,
+      react_same INTEGER NOT NULL DEFAULT 0,
+      react_help INTEGER NOT NULL DEFAULT 0
+    )`,
+    `CREATE INDEX IF NOT EXISTS community_created ON community_posts (created_at DESC)`,
   ];
 }
 
@@ -353,6 +371,72 @@ export async function openDb({ url = process.env.DATABASE_URL, dataDir = process
       const r = await one(`SELECT COALESCE(SUM(asks), 0) AS asks, COALESCE(SUM(input_tokens), 0) AS input_tokens,
         COALESCE(SUM(output_tokens), 0) AS output_tokens, COALESCE(SUM(failures), 0) AS failures FROM ask_usage`);
       return { asks: num(r?.asks), inputTokens: num(r?.input_tokens), outputTokens: num(r?.output_tokens), failures: num(r?.failures) };
+    },
+
+    // ----- Chai Point community -----
+    addCommunityPost: (p) => run(
+      `INSERT INTO community_posts (id, kind, mood, author, area, text, lang, lat, lng, created_at, expires_at, react_safe, react_same, react_help)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
+      [p.id, p.kind, p.mood || null, p.author || 'Rider', p.area || '', p.text || '', p.lang || 'en-IN',
+        p.lat ?? null, p.lng ?? null, p.createdAt, p.expiresAt],
+    ),
+    async listCommunityPosts(nowIso, limit = 40) {
+      const rows = await all(
+        `SELECT * FROM community_posts WHERE kind <> 'mood' AND expires_at > ?
+         ORDER BY created_at DESC LIMIT ?`,
+        [nowIso, limit],
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        mood: r.mood || null,
+        author: r.author || 'Rider',
+        area: r.area || '',
+        text: r.text || '',
+        lang: r.lang || 'en-IN',
+        lat: r.lat == null ? null : num(r.lat),
+        lng: r.lng == null ? null : num(r.lng),
+        createdAt: r.created_at,
+        expiresAt: r.expires_at,
+        react: { safe: num(r.react_safe), same: num(r.react_same), help: num(r.react_help) },
+      }));
+    },
+    async communityMoodCounts(nowIso) {
+      const rows = await all(
+        `SELECT mood, COUNT(*) AS n FROM community_posts
+         WHERE mood IS NOT NULL AND expires_at > ? GROUP BY mood`,
+        [nowIso],
+      );
+      const out = { good: 0, busy: 0, tough: 0, tired: 0 };
+      for (const r of rows) {
+        if (r.mood in out) out[r.mood] = num(r.n);
+      }
+      return out;
+    },
+    async reactCommunityPost(id, reaction) {
+      const col = reaction === 'safe' ? 'react_safe' : reaction === 'same' ? 'react_same' : reaction === 'help' ? 'react_help' : null;
+      if (!col) return null;
+      const res = await run(`UPDATE community_posts SET ${col} = ${col} + 1 WHERE id = ?`, [id]);
+      if (!res.changes) return null;
+      const r = await one('SELECT * FROM community_posts WHERE id = ?', [id]);
+      if (!r) return null;
+      return {
+        id: r.id,
+        kind: r.kind,
+        mood: r.mood || null,
+        author: r.author || 'Rider',
+        area: r.area || '',
+        text: r.text || '',
+        lang: r.lang || 'en-IN',
+        lat: r.lat == null ? null : num(r.lat),
+        lng: r.lng == null ? null : num(r.lng),
+        createdAt: r.created_at,
+        expiresAt: r.expires_at,
+        react: { safe: num(r.react_safe), same: num(r.react_same), help: num(r.react_help) },
+      };
+    },
+    async pruneCommunity(nowIso) {
+      await run('DELETE FROM community_posts WHERE expires_at <= ?', [nowIso]);
     },
 
     // ----- admin edits -----

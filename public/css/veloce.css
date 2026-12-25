@@ -1050,7 +1050,7 @@ body, button, input, .lang { font-family: var(--font); }
 
 /* Settings option in dashboard */
 .hm-oico.settings { background: #EEF2F6; color: #374151; }
-.hm-opt-settings { grid-column: span 2; }
+.hm-opt-settings { grid-column: auto; }
 
 /* Settings Panel & Cards */
 .st-panel { display: flex; flex-direction: column; gap: 14px; width: 100%; }
@@ -1553,3 +1553,430 @@ body.dark-mode .inc-spend {
 #income .hm-top > div:first-child { min-width: 0; flex: 1; }
 #income .hm-top > div:last-child { flex-shrink: 0; }
 #inc-title { font-size: clamp(22px, 6.5vw, 34px); line-height: 1.1; overflow-wrap: anywhere; }
+
+/* ---------- Home icon for Chai Point ---------- */
+.hm-oico.chai { background: linear-gradient(135deg, #F59E0B 0%, #B45309 100%); color: #FFF8EB; }
+
+/* ---------- Chai Point: Dream Combo (Cutting Chai Glass + Rider Radio + Tapri Sticky Notes) ---------- */
+.cp-screen {
+  background:
+    radial-gradient(110% 55% at 50% 0%, #FFF4E1 0%, #F6EDE0 38%, #ECE5DA 100%);
+  color: #1F242D;
+}
+.cp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: max(14px, env(safe-area-inset-top)) 14px 10px;
+  flex-shrink: 0;
+}
+.cp-back {
+  border: 0;
+  background: rgba(255, 255, 255, 0.78);
+  color: #5B3416;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(91, 52, 22, 0.12);
+}
+.cp-title-wrap { text-align: center; flex: 1; min-width: 0; }
+.cp-title { margin: 0; font-size: 20px; font-weight: 800; color: #3B200B; letter-spacing: -0.01em; }
+.cp-sub { margin: 1px 0 0; font-size: 11.5px; color: #7C5A3C; font-weight: 600; }
+.cp-spacer { width: 64px; flex-shrink: 0; }
+
+.cp-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 1. Animated Cutting Chai Glass Hero */
+.cp-hero {
+  background: linear-gradient(145deg, #47240D 0%, #6B3614 55%, #8F4D1E 100%);
+  color: #FFF7EB;
+  border-radius: 24px;
+  padding: 16px 16px 14px;
+  box-shadow: 0 12px 26px rgba(71, 36, 13, 0.24);
+  flex-shrink: 0;
+}
+.cp-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.cp-glass-wrap {
+  width: 78px;
+  height: 92px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.cp-glass-svg { width: 78px; height: 92px; overflow: visible; }
+.cp-steam path {
+  fill: none;
+  stroke: rgba(255, 245, 228, 0.72);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  animation: cpSteam 2.8s ease-in-out infinite;
+}
+.cp-steam path:nth-child(2) { animation-delay: 0.7s; }
+.cp-steam path:nth-child(3) { animation-delay: 1.4s; }
+@keyframes cpSteam {
+  0% { opacity: 0; transform: translateY(4px) scaleY(0.7); }
+  45% { opacity: 0.85; }
+  100% { opacity: 0; transform: translateY(-7px) scaleY(1.1); }
+}
+.cp-tea-fill, .cp-tea-foam { transition: all 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+.cp-glass-wrap.ripple { animation: cpRipple 0.55s ease; }
+@keyframes cpRipple {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.09) rotate(-3deg); }
+  70% { transform: scale(0.97) rotate(2deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+.cp-hero-copy { flex: 1; min-width: 0; }
+.cp-pulse-meta {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #FBD38D;
+  letter-spacing: 0.02em;
+  margin-bottom: 4px;
+}
+.cp-mood-line {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.28;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+.cp-moods {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin-top: 13px;
+}
+.cp-mood-chip {
+  border: 1px solid rgba(255, 238, 210, 0.24);
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFF7EB;
+  border-radius: 14px;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
+}
+.cp-mood-chip:active { transform: scale(0.94); }
+.cp-mood-chip.on {
+  background: #FFF3D6;
+  color: #4A250C;
+  border-color: #F5C36E;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+.cp-mc-emo { font-size: 17px; line-height: 1; }
+.cp-mc-lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cp-mc-cnt { font-size: 10px; opacity: 0.82; min-height: 12px; }
+
+/* 2. Pocket "Rider Radio" Bar */
+.cp-radio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #1C2430;
+  color: #F8FAFC;
+  border-radius: 18px;
+  padding: 10px 12px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+  flex-shrink: 0;
+}
+.cp-radio-tag {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #CBD5E1;
+}
+.cp-radio-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #64748B;
+}
+.cp-radio-dot.live {
+  background: #EF4444;
+  box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+  animation: cpOnAir 1.2s ease-out infinite;
+}
+@keyframes cpOnAir {
+  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+  100% { box-shadow: 0 0 0 9px rgba(239, 68, 68, 0); }
+}
+.cp-radio-btn {
+  border: 0;
+  background: linear-gradient(135deg, #F59E0B, #EA580C);
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 12.5px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(234, 88, 12, 0.35);
+}
+.cp-radio-btn.playing {
+  background: linear-gradient(135deg, #EF4444, #B91C1C);
+}
+
+/* 3. Tapri Sticky Notes Unified Stream (NO TABS) */
+.cp-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px 12px;
+}
+.cp-note {
+  position: relative;
+  border-radius: 18px;
+  padding: 14px 14px 12px;
+  background: #FFFDF8;
+  border: 1px solid rgba(120, 82, 46, 0.14);
+  box-shadow: 0 6px 16px rgba(60, 38, 16, 0.08);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.cp-note.tilt-l { transform: rotate(-0.55deg); }
+.cp-note.tilt-r { transform: rotate(0.55deg); }
+.cp-note:active, .cp-note:hover { transform: rotate(0deg) translateY(-1px); }
+.cp-note.kind-alert {
+  background: linear-gradient(180deg, #F0F7FF 0%, #FFFFFF 100%);
+  border-left: 5px solid #2563EB;
+}
+.cp-note.kind-feeling {
+  background: linear-gradient(180deg, #FFF6E5 0%, #FFFDF8 100%);
+  border-left: 5px solid #E39B37;
+}
+.cp-note.kind-tip {
+  background: linear-gradient(180deg, #ECFDF5 0%, #FFFFFF 100%);
+  border-left: 5px solid #16A34A;
+}
+.cp-note.speaking {
+  transform: rotate(0deg) scale(1.015);
+  border-color: #F59E0B;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.28), 0 10px 22px rgba(60, 38, 16, 0.14);
+}
+.cp-pin {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: #C2410C;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+.cp-note.kind-alert .cp-pin { background: #1D4ED8; }
+.cp-note.kind-tip .cp-pin { background: #15803D; }
+
+.cp-note-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 7px;
+}
+.cp-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.cp-badge.alert { background: #DBEAFE; color: #1E40AF; }
+.cp-badge.feeling { background: #FEF3C7; color: #92400E; }
+.cp-badge.tip { background: #DCFCE7; color: #166534; }
+.cp-sample {
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748B;
+  background: rgba(100, 116, 139, 0.12);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.cp-note-meta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748B;
+}
+.cp-dist {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1D4ED8;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.cp-note-text {
+  margin: 0 0 9px;
+  font-size: 14.5px;
+  line-height: 1.44;
+  color: #1E293B;
+  font-weight: 600;
+}
+.cp-note-who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6B7280;
+  margin-bottom: 8px;
+}
+.cp-listen {
+  border: 0;
+  background: rgba(91, 52, 22, 0.08);
+  color: #5B3416;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cp-reacts {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.cp-react {
+  border: 1px solid rgba(100, 116, 139, 0.22);
+  background: rgba(255, 255, 255, 0.72);
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cp-react.on {
+  background: #FEF3C7;
+  border-color: #F59E0B;
+  color: #78350F;
+}
+.cp-react b { font-weight: 800; }
+.cp-empty {
+  text-align: center;
+  color: #7C5A3C;
+  font-weight: 700;
+  padding: 28px 16px;
+}
+
+/* 4. One Smart Bottom Voice Bar */
+.cp-composer {
+  padding: 8px 12px max(12px, env(safe-area-inset-bottom));
+  background: rgba(255, 250, 242, 0.96);
+  border-top: 1px solid rgba(120, 82, 46, 0.14);
+  backdrop-filter: blur(10px);
+  flex-shrink: 0;
+}
+.cp-comp-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+}
+.cp-kind-pill, .cp-anon-btn {
+  border: 1px solid rgba(120, 82, 46, 0.2);
+  background: #FFFFFF;
+  color: #5B3416;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.cp-kind-pill[data-kind="alert"] { background: #DBEAFE; color: #1E40AF; border-color: #93C5FD; }
+.cp-kind-pill[data-kind="feeling"] { background: #FEF3C7; color: #92400E; border-color: #FCD34D; }
+.cp-kind-pill[data-kind="tip"] { background: #DCFCE7; color: #166534; border-color: #86EFAC; }
+.cp-anon-btn.on { background: #1E293B; color: #F8FAFC; border-color: #334155; }
+.cp-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cp-mic {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #D97706, #92400E);
+  color: #FFFFFF;
+  font-size: 20px;
+  box-shadow: 0 4px 12px rgba(146, 64, 14, 0.35);
+}
+.cp-mic.listening {
+  background: linear-gradient(135deg, #EF4444, #B91C1C);
+  animation: cpOnAir 1.1s ease-out infinite;
+}
+.cp-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 82, 46, 0.24);
+  background: #FFFFFF;
+  padding: 0 14px;
+  font-size: 13.5px;
+  color: #1E293B;
+}
+.cp-send {
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 16px;
+  background: #1F4C78;
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+/* Dark mode for Chai Point (warm tapri night vibe!) */
+body.dark-mode .cp-screen {
+  background: radial-gradient(120% 60% at 50% 0%, #241911 0%, #12141B 50%, #090D13 100%);
+  color: #F1F5F9;
+}
+body.dark-mode .cp-back { background: #1E2430; color: #FDE68A; }
+body.dark-mode .cp-title { color: #FFF7EB; }
+body.dark-mode .cp-sub { color: #D6B999; }
+body.dark-mode .cp-note {
+  background: #171E29;
+  border-color: #2A3444;
+  color: #F1F5F9;
+}
+body.dark-mode .cp-note.kind-alert { background: linear-gradient(180deg, #16243A 0%, #141B25 100%); }
+body.dark-mode .cp-note.kind-feeling { background: linear-gradient(180deg, #2B2014 0%, #171B24 100%); }
+body.dark-mode .cp-note.kind-tip { background: linear-gradient(180deg, #132820 0%, #141B24 100%); }
+body.dark-mode .cp-note-text { color: #F8FAFC; }
+body.dark-mode .cp-note-who { color: #94A3B8; }
+body.dark-mode .cp-listen { background: rgba(255, 255, 255, 0.08); color: #FDE68A; }
+body.dark-mode .cp-react { background: rgba(255, 255, 255, 0.06); border-color: #334155; color: #E2E8F0; }
+body.dark-mode .cp-react.on { background: rgba(245, 158, 11, 0.22); border-color: #F59E0B; color: #FDE68A; }
+body.dark-mode .cp-composer { background: rgba(18, 22, 30, 0.96); border-top-color: #263041; }
+body.dark-mode .cp-input { background: #1B2330; border-color: #334155; color: #F8FAFC; }
+body.dark-mode .cp-anon-btn { background: #1B2330; border-color: #334155; color: #E2E8F0; }

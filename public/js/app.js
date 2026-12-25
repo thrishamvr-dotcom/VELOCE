@@ -10,6 +10,7 @@ import { renderDeliveries, announceNext, stopHeard } from './deliveries.js';
 import { parseOrderSpeech, looksLikeOrder, checkOrder, sayCheck, showCheck, pT, DEFAULT_COSTS } from './profit.js';
 import { listen, speak, stopListening, stopSpeaking } from './voice.js';
 import { openIncomeStatsView } from './income.js';
+import { openChaiPoint, chaiPointLabel } from './chaipoint.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -475,7 +476,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=46').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=47').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
@@ -2364,6 +2365,7 @@ const OPT_WORDS = {
 function renderMenu() {
   document.querySelectorAll('#hm-opts [data-w]').forEach((el) => { el.textContent = wT(+el.dataset.w); });
   const nb = document.querySelector('#hm-opts [data-n]'); if (nb) nb.textContent = nT(pf.lang, 0);
+  const cpb = document.querySelector('#hm-opts [data-cp]'); if (cpb) cpb.textContent = chaiPointLabel(pf.lang);
   const sb = document.querySelector('#hm-opts [data-s]'); if (sb) sb.textContent = sT('title').split(' ')[0] || 'Settings';
   $('hm-q').textContent = wT(0);
   if (hm.s.ride?.to) showRide(hm.s.ride.to, false); // a ride still in progress (e.g. back from Maps)
@@ -2500,6 +2502,7 @@ document.querySelectorAll('#hm-opts .hm-opt').forEach((b) => b.addEventListener(
   if (o === 'earn') openEarnings();
   if (o === 'del') openDeliveries();
   if (o === 'near') openNearbyMenu();
+  if (o === 'chai') openChaiPoint({ lang: pf.lang, name: hm.s?.name || 'Rider', talk, show, toast, stopSpeech: interruptSpeech, onClose: () => startHome() });
   if (o === 'settings') openSettingsMenu();
 }));
 
