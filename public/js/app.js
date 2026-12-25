@@ -236,11 +236,9 @@ function toast(msg, ms = 2600) {
   setTimeout(() => t.remove(), ms);
 }
 
-// ---------- STEP 1 -> 2: logo lifts, panel slides up (log in, or "Try demo" to skip the OTP) ----------
+// ---------- STEP 1 -> Language setup / Home (skip phone/OTP login step) ----------
 $('start').addEventListener('click', () => {
-  $('opening').classList.add('stage2');
-  $('panel').setAttribute('aria-hidden', 'false');
-  startCarousel();
+  goNext();
 });
 
 $('try-demo').addEventListener('click', async () => {
@@ -522,7 +520,7 @@ async function goNext() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=51').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=55').then((reg) => {
     reg.update();
   }).catch(() => { });
 }
