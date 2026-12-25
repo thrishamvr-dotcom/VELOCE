@@ -1,9 +1,16 @@
 # Veloce 2
 
-> First built in Nov 2026 by Vice City Compilers as [Veloce](https://github.com/thrishamvr-dotcom/veloce).
-> This repo continues that project; new work is listed below.
+> First built in Nov 2026 by Vice City Compilers. Extended for Craftathon (OSEN) from 25 Dec 2026; new work is listed below.
 
 ## New in Veloce 2
+
+**Built during Craftathon (from 25 Dec 2026)**
+
+- Chai Point: a voice community for riders, with road alerts, tips, shift moods and Rider Radio, in 10 languages (Swadhiga).
+- Anonymous Chai Point notes carry no location.
+- Try demo: one tap opens the app with made-up data, no OTP. It never syncs and has no emergency contacts.
+
+**Done just before the event (24 Dec 2026)**
 
 - 24 Dec 2026: new black and brown pencil-sketch look on every screen (`public/css/veloce2.css`), sketched delivery-rider opening screen, voice button and street backdrop (own artwork, rendered from code).
 - Docker now passes every optional setting through.

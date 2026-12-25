@@ -736,6 +736,7 @@ async function fetchCommunity() {
 }
 
 async function submitMood(moodId) {
+  if (cp.myMood === moodId) return; // one tap, one vote
   const lang = cp.ctx?.lang || 'en-IN';
   cp.myMood = moodId;
   cp.moods[moodId] = (cp.moods[moodId] || 0) + 1;
@@ -777,8 +778,8 @@ async function submitNote(rawText) {
     area: '',
     text: text.slice(0, 280),
     lang,
-    lat: cp.here ? Math.round(cp.here.lat * 1000) / 1000 : null,
-    lng: cp.here ? Math.round(cp.here.lon * 1000) / 1000 : null,
+    lat: cp.here && !cp.anon ? Math.round(cp.here.lat * 1000) / 1000 : null,
+    lng: cp.here && !cp.anon ? Math.round(cp.here.lon * 1000) / 1000 : null,
     createdAt: new Date().toISOString(),
     react: { safe: 0, same: 0, help: 0 },
   };
@@ -803,8 +804,8 @@ async function submitNote(rawText) {
         author: cp.ctx?.name || 'Rider',
         anon: cp.anon,
         lang,
-        lat: cp.here?.lat ?? null,
-        lng: cp.here?.lon ?? null,
+        lat: cp.anon ? null : cp.here?.lat ?? null, // anonymous notes never send a location
+        lng: cp.anon ? null : cp.here?.lon ?? null,
       }),
     });
     if (r.ok) {

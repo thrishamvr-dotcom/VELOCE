@@ -788,6 +788,98 @@ app.post('/api/ask', express.json({ limit: '16kb' }), async (req, res) => {
   return res.json({ ok: true, ...(parsed || { type: 'unknown', reply: '' }) });
 });
 
+// ---------- Chai Point: voice-first rider community (route alerts, tips, feelings, moods) ----------
+const COMMUNITY_KINDS = new Set(['alert', 'tip', 'feeling', 'mood']);
+const COMMUNITY_MOODS = new Set(['good', 'busy', 'tough', 'tired']);
+const COMMUNITY_TTL_MS = {
+  alert: 6 * 3600e3,     // road alerts expire after 6 hours
+  tip: 24 * 3600e3,      // hot-zone tips last 24 hours
+  feeling: 7 * 24 * 3600e3, // rider feelings stay for 7 days
+  mood: 12 * 3600e3,     // shift mood pulses last 12 hours
+};
+const cleanText = (v, max) => [...String(v ?? '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
+const roundCoord = (v, max) => {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || Math.abs(n) > max) return null;
+  // Round to 3 decimals (~110m) so rider homes/exact pins stay private
+  return Math.round(n * 1000) / 1000;
+};
+
+app.get('/api/community', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!state.db) return res.status(503).json({ ok: false, error: 'Database unavailable' });
+  try {
+    const now = nowIso();
+    const posts = await state.db.listCommunityPosts(now, 40);
+    const moods = await state.db.communityMoodCounts(now);
+    const moodTotal = moods.good + moods.busy + moods.tough + moods.tired;
+    return res.json({ ok: true, posts, moods, activeRiders: Math.max(moodTotal, new Set(posts.map((p) => p.author)).size) });
+  } catch (err) {
+    console.error(`Community GET failed: ${err?.message || err}`);
+    return res.status(500).json({ ok: false, error: 'Could not load Chai Point' });
+  }
+});
+
+app.post('/api/community', express.json({ limit: '16kb' }), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!state.db) return res.status(503).json({ ok: false, error: 'Database unavailable' });
+  if (!allow(`community:${req.ip}`, 20, 60e3)) return res.status(429).json({ ok: false, error: 'Too many notes, wait a minute' });
+  const b = isPlainObject(req.body) ? req.body : {};
+  const kind = COMMUNITY_KINDS.has(b.kind) ? b.kind : 'tip';
+  const mood = COMMUNITY_MOODS.has(b.mood) ? b.mood : null;
+  const text = cleanText(b.text, 280);
+  if (kind === 'mood' && !mood) return res.status(400).json({ ok: false, error: 'Pick a mood' });
+  if (kind !== 'mood' && !text) return res.status(400).json({ ok: false, error: 'Say or write a short note first' });
+  const anon = b.anon === true;
+  const rawAuthor = cleanText(b.author, 32).replace(/[^\p{L}\p{N}\s'-]/gu, '');
+  const author = anon ? 'Anonymous Rider' : (rawAuthor.split(' ')[0] || 'Rider');
+  const area = cleanText(b.area, 40);
+  const lang = /^[a-z]{2}-IN$/i.test(String(b.lang || '')) ? String(b.lang).slice(0, 2).toLowerCase() + '-IN' : 'en-IN';
+  // Anonymous notes carry no location: name-free but pinned to a street is not anonymous
+  const lat = anon ? null : roundCoord(b.lat, 90);
+  const lng = anon ? null : roundCoord(b.lng, 180);
+  const nowMs = Date.now();
+  const post = {
+    id: crypto.randomUUID(),
+    kind,
+    mood,
+    author,
+    area,
+    text,
+    lang,
+    lat,
+    lng,
+    createdAt: new Date(nowMs).toISOString(),
+    expiresAt: new Date(nowMs + (COMMUNITY_TTL_MS[kind] || COMMUNITY_TTL_MS.tip)).toISOString(),
+    react: { safe: 0, same: 0, help: 0 },
+  };
+  try {
+    await state.db.addCommunityPost(post);
+    const moods = await state.db.communityMoodCounts(nowIso());
+    return res.status(201).json({ ok: true, post, moods });
+  } catch (err) {
+    console.error(`Community POST failed: ${err?.message || err}`);
+    return res.status(500).json({ ok: false, error: 'Could not share note' });
+  }
+});
+
+app.post('/api/community/:id/react', express.json({ limit: '4kb' }), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!state.db) return res.status(503).json({ ok: false, error: 'Database unavailable' });
+  if (!allow(`react:${req.ip}`, 60, 60e3)) return res.status(429).json({ ok: false, error: 'Too many taps' });
+  const reaction = String(req.body?.reaction || '');
+  if (!['safe', 'same', 'help'].includes(reaction)) return res.status(400).json({ ok: false, error: 'Invalid reaction' });
+  try {
+    const post = await state.db.reactCommunityPost(String(req.params.id || ''), reaction);
+    if (!post) return res.status(404).json({ ok: false, error: 'Note not found' });
+    return res.json({ ok: true, post });
+  } catch (err) {
+    console.error(`Community react failed: ${err?.message || err}`);
+    return res.status(500).json({ ok: false, error: 'Could not save reaction' });
+  }
+});
+
 app.use('/api', api);
 
 // Unknown /api route or any /api error: JSON, never an HTML page.
@@ -1021,97 +1113,6 @@ app.post('/admin/rider/:id/delete', adminForm, adminAuth, async (req, res) => {
   if (req.body?.confirm !== 'yes') return res.redirect(303, riderUrl(req, user.id, { msg: 'confirm' }));
   await state.db.deleteUser(user.id);
   return res.redirect(303, `/admin?${keyQ(req)}`);
-});
-
-// ---------- Chai Point: voice-first rider community (route alerts, tips, feelings, moods) ----------
-const COMMUNITY_KINDS = new Set(['alert', 'tip', 'feeling', 'mood']);
-const COMMUNITY_MOODS = new Set(['good', 'busy', 'tough', 'tired']);
-const COMMUNITY_TTL_MS = {
-  alert: 6 * 3600e3,     // road alerts expire after 6 hours
-  tip: 24 * 3600e3,      // hot-zone tips last 24 hours
-  feeling: 7 * 24 * 3600e3, // rider feelings stay for 7 days
-  mood: 12 * 3600e3,     // shift mood pulses last 12 hours
-};
-const cleanText = (v, max) => [...String(v ?? '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
-const roundCoord = (v, max) => {
-  if (v == null || v === '') return null;
-  const n = Number(v);
-  if (!Number.isFinite(n) || Math.abs(n) > max) return null;
-  // Round to 3 decimals (~110m) so rider homes/exact pins stay private
-  return Math.round(n * 1000) / 1000;
-};
-
-app.get('/api/community', async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  if (!state.db) return res.status(503).json({ ok: false, error: 'Database unavailable' });
-  try {
-    const now = nowIso();
-    const posts = await state.db.listCommunityPosts(now, 40);
-    const moods = await state.db.communityMoodCounts(now);
-    const moodTotal = moods.good + moods.busy + moods.tough + moods.tired;
-    return res.json({ ok: true, posts, moods, activeRiders: Math.max(moodTotal, new Set(posts.map((p) => p.author)).size) });
-  } catch (err) {
-    console.error(`Community GET failed: ${err?.message || err}`);
-    return res.status(500).json({ ok: false, error: 'Could not load Chai Point' });
-  }
-});
-
-app.post('/api/community', express.json({ limit: '16kb' }), async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  if (!state.db) return res.status(503).json({ ok: false, error: 'Database unavailable' });
-  if (!allow(`community:${req.ip}`, 20, 60e3)) return res.status(429).json({ ok: false, error: 'Too many notes, wait a minute' });
-  const b = isPlainObject(req.body) ? req.body : {};
-  const kind = COMMUNITY_KINDS.has(b.kind) ? b.kind : 'tip';
-  const mood = COMMUNITY_MOODS.has(b.mood) ? b.mood : null;
-  const text = cleanText(b.text, 280);
-  if (kind === 'mood' && !mood) return res.status(400).json({ ok: false, error: 'Pick a mood' });
-  if (kind !== 'mood' && !text) return res.status(400).json({ ok: false, error: 'Say or write a short note first' });
-  const anon = b.anon === true;
-  const rawAuthor = cleanText(b.author, 32).replace(/[^\p{L}\p{N}\s'-]/gu, '');
-  const author = anon ? 'Anonymous Rider' : (rawAuthor.split(' ')[0] || 'Rider');
-  const area = cleanText(b.area, 40);
-  const lang = /^[a-z]{2}-IN$/i.test(String(b.lang || '')) ? String(b.lang).slice(0, 2).toLowerCase() + '-IN' : 'en-IN';
-  const lat = roundCoord(b.lat, 90);
-  const lng = roundCoord(b.lng, 180);
-  const nowMs = Date.now();
-  const post = {
-    id: crypto.randomUUID(),
-    kind,
-    mood,
-    author,
-    area,
-    text,
-    lang,
-    lat,
-    lng,
-    createdAt: new Date(nowMs).toISOString(),
-    expiresAt: new Date(nowMs + (COMMUNITY_TTL_MS[kind] || COMMUNITY_TTL_MS.tip)).toISOString(),
-    react: { safe: 0, same: 0, help: 0 },
-  };
-  try {
-    await state.db.addCommunityPost(post);
-    const moods = await state.db.communityMoodCounts(nowIso());
-    return res.status(201).json({ ok: true, post, moods });
-  } catch (err) {
-    console.error(`Community POST failed: ${err?.message || err}`);
-    return res.status(500).json({ ok: false, error: 'Could not share note' });
-  }
-});
-
-app.post('/api/community/:id/react', express.json({ limit: '4kb' }), async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  if (!state.db) return res.status(503).json({ ok: false, error: 'Database unavailable' });
-  if (!allow(`react:${req.ip}`, 60, 60e3)) return res.status(429).json({ ok: false, error: 'Too many taps' });
-  const reaction = String(req.body?.reaction || '');
-  if (!['safe', 'same', 'help'].includes(reaction)) return res.status(400).json({ ok: false, error: 'Invalid reaction' });
-  try {
-    const post = await state.db.reactCommunityPost(String(req.params.id || ''), reaction);
-    if (!post) return res.status(404).json({ ok: false, error: 'Note not found' });
-    return res.json({ ok: true, post });
-  } catch (err) {
-    console.error(`Community react failed: ${err?.message || err}`);
-    return res.status(500).json({ ok: false, error: 'Could not save reaction' });
-  }
 });
 
 app.use(express.static(path.join(__dirname, 'public')));

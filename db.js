@@ -404,7 +404,7 @@ export async function openDb({ url = process.env.DATABASE_URL, dataDir = process
     async communityMoodCounts(nowIso) {
       const rows = await all(
         `SELECT mood, COUNT(*) AS n FROM community_posts
-         WHERE mood IS NOT NULL AND expires_at > ? GROUP BY mood`,
+         WHERE kind = 'mood' AND mood IS NOT NULL AND expires_at > ? GROUP BY mood`,
         [nowIso],
       );
       const out = { good: 0, busy: 0, tough: 0, tired: 0 };

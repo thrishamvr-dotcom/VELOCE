@@ -11,6 +11,7 @@ import { parseOrderSpeech, looksLikeOrder, checkOrder, sayCheck, showCheck, pT, 
 import { listen, speak, stopListening, stopSpeaking } from './voice.js';
 import { openIncomeStatsView } from './income.js';
 import { openChaiPoint, chaiPointLabel } from './chaipoint.js';
+import { startDemo, endDemo } from './demo.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -210,9 +211,28 @@ function toast(msg, ms = 2600) {
   setTimeout(() => t.remove(), ms);
 }
 
-// ---------- STEP 1 -> Language setup (skip phone/OTP step) ----------
+// ---------- STEP 1 -> 2: logo lifts, panel slides up (log in, or "Try demo" to skip the OTP) ----------
 $('start').addEventListener('click', () => {
-  goNext();
+  $('opening').classList.add('stage2');
+  $('panel').setAttribute('aria-hidden', 'false');
+  startCarousel();
+});
+
+$('try-demo').addEventListener('click', async () => {
+  const b = $('try-demo');
+  if (b.disabled) return;
+  b.disabled = true;
+  try {
+    // Use the visitor's area for the sample deliveries if location comes quickly
+    const here = await Promise.race([getPosition().catch(() => null), new Promise((r) => { setTimeout(() => r(null), 2500); })]);
+    if (!(await startDemo({ here }))) { toast('This phone already has a rider. Please log in.'); return; }
+    clearInterval(slideTimer);
+    goNext();
+  } catch { toast('Could not start the demo. Please try again.'); } finally { b.disabled = false; }
+});
+$('demo-exit').addEventListener('click', async () => {
+  try { await endDemo(); } catch { /* storage unavailable */ }
+  window.location.reload();
 });
 
 // ---------- Carousel ----------
@@ -353,6 +373,7 @@ $('otp-form').addEventListener('submit', async (e) => {
   clearInterval(otp.resendTimer);
   clearInterval(slideTimer);
   try {
+    await endDemo(); // demo data must never reach a real account
     const prev = await getSettings();
     const phone = '+91' + otp.phone;
     const switched = Boolean(prev.phone && prev.phone !== phone);
@@ -1555,6 +1576,7 @@ async function startHome() {
   try { hm.s = await getSettings(); } catch { hm.s = {}; }
   if (hm.s.lang) pf.lang = hm.s.lang;
   document.querySelectorAll('#home [data-h], #receipt [data-h], #sos-over [data-h]').forEach((el) => { el.textContent = hT(+el.dataset.h); });
+  $('demo-bar').hidden = !hm.s.demo;
   $('hm-hi').textContent = `${hT(0)}, ${hm.s.name || ''}`.replace(/,\s*$/, '');
   renderHero();
   $('hm-amt').placeholder = '₹';

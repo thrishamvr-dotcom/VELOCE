@@ -20,6 +20,7 @@ const APP_SHELL = [
   './js/app.js',
   './js/income.js',
   './js/chaipoint.js',
+  './js/demo.js',
   './js/nearby.js',
   './js/ridemode.js',
   './js/parser.js',

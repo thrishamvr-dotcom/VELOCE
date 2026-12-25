@@ -109,6 +109,8 @@
           </div>
           <p class="err" id="phone-err" role="alert"></p>
           <button type="submit" class="btn-main" id="send-otp">Send OTP</button>
+          <button type="button" class="btn-ghost" id="try-demo">Try demo, no login</button>
+          <p class="sub-hint demo-note">The demo uses made-up data. Nothing is saved to an account.</p>
         </form>
 
         <form class="login" id="otp-form" novalidate hidden>
@@ -328,6 +330,7 @@
     </section>
     <!-- ============ HOME: 4 sections ============ -->
     <section id="home" class="screen" aria-labelledby="hm-hi">
+      <div class="demo-bar" id="demo-bar" hidden><span>Demo · sample data</span><button type="button" id="demo-exit">Exit</button></div>
       <header class="hm-top">
         <h1 class="hm-hi" id="hm-hi"></h1>
         <div style="display:flex;align-items:center;gap:10px;">
